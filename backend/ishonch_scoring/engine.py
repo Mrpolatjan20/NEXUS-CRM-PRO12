@@ -152,6 +152,7 @@ router = APIRouter(prefix="/scoring", tags=["ISHONCH SMART SCORING"])
 def record_consent(payload: ConsentIn, db: Session = Depends(get_db)) -> dict[str, str]:
     row = ConsentRecord(**payload.model_dump())
     db.add(row)
+    db.flush()
     db.add(AuditEvent(actor_ref=payload.captured_by, action="CONSENT_RECORDED", details=f"consent_id={row.id}; granted={payload.granted}"))
     db.commit()
     return {"consent_id": row.id, "status": "RECORDED"}
