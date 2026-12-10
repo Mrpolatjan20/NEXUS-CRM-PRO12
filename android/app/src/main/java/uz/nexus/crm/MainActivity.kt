@@ -1769,6 +1769,7 @@ private class FinanceProductDraft {
 
 @Composable
 fun FinanceApplicationForm(session: Session, close: () -> Unit, save: (JSONObject) -> Unit) {
+    val scope = rememberCoroutineScope()
     var customerId by remember { mutableStateOf("") }
     var term by remember { mutableStateOf("12") }
     var incomeType by remember { mutableStateOf("informal") }
