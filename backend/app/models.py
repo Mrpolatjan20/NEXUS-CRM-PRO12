@@ -140,6 +140,7 @@ class FinanceApplication(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     customer_id: Mapped[int] = mapped_column(ForeignKey("customers.id"), index=True)
     term_months: Mapped[int] = mapped_column(Integer, default=12)
+    payment_day: Mapped[int] = mapped_column(Integer, default=1)
     income_type: Mapped[str] = mapped_column(String(30), default="informal")
     markup_percent: Mapped[float] = mapped_column(Float, default=50.0)
     extra_percent: Mapped[float] = mapped_column(Float, default=5.0)
