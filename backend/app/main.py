@@ -34,9 +34,19 @@ with engine.begin() as connection:
         connection.execute(text("ALTER TABLE customers ADD COLUMN offer_accepted BOOLEAN NOT NULL DEFAULT 0"))
     if "personal_data_consent" not in customer_columns:
         connection.execute(text("ALTER TABLE customers ADD COLUMN personal_data_consent BOOLEAN NOT NULL DEFAULT 0"))
+    if "income_type" not in customer_columns:
+        connection.execute(text("ALTER TABLE customers ADD COLUMN income_type VARCHAR(30) NOT NULL DEFAULT 'informal'"))
+    if "income_source" not in customer_columns:
+        connection.execute(text("ALTER TABLE customers ADD COLUMN income_source VARCHAR(80)"))
     contracts_columns = {column["name"] for column in inspect(engine).get_columns("contracts")}
     if "signature_data" not in contracts_columns:
         connection.execute(text("ALTER TABLE contracts ADD COLUMN signature_data TEXT"))
+    if "finance_application_id" not in contracts_columns:
+        connection.execute(text("ALTER TABLE contracts ADD COLUMN finance_application_id INTEGER"))
+    if "amount" not in contracts_columns:
+        connection.execute(text("ALTER TABLE contracts ADD COLUMN amount FLOAT"))
+    if "supplier" not in contracts_columns:
+        connection.execute(text("ALTER TABLE contracts ADD COLUMN supplier VARCHAR(200)"))
     stock_outs_columns = {column["name"] for column in inspect(engine).get_columns("stock_outs")}
     if "signature_data" not in stock_outs_columns:
         connection.execute(text("ALTER TABLE stock_outs ADD COLUMN signature_data TEXT"))
@@ -543,9 +553,21 @@ def create_contract(
     customer = db.get(models.Customer, data.customer_id)
     if not customer:
         raise HTTPException(status_code=404, detail="Mijoz topilmadi")
+    finance = db.get(models.FinanceApplication, data.finance_application_id)
+    if not finance or finance.customer_id != customer.id:
+        raise HTTPException(status_code=404, detail="Mijozga tegishli moliyalashtirish arizasi topilmadi")
+    products = db.scalars(select(models.FinanceProduct).where(models.FinanceProduct.application_id == finance.id)).all()
+    if not products:
+        raise HTTPException(status_code=400, detail="Shartnoma uchun tovar kiritilmagan")
+    supplier_names = {p.supplier.strip() for p in products if p.supplier.strip()}
+    if len(supplier_names) != 1 or data.supplier.strip() not in supplier_names:
+        raise HTTPException(status_code=400, detail="Ta'minotchi tovarlar bilan bir xil bo'lishi shart")
     contract = models.Contract(
         contract_code="1000" + f"{secrets.randbelow(1000000):06d}",
         customer_id=customer.id,
+        finance_application_id=finance.id,
+        amount=finance.base_amount,
+        supplier=data.supplier.strip(),
         status="pending",
         created_by=user.id,
     )
@@ -554,13 +576,13 @@ def create_contract(
     add_audit(db, user.id, "contract_requested", f"Shartnoma kodi: {contract.contract_code}")
     db.commit()
     db.refresh(contract)
-    return {"id": contract.id, "contract_code": contract.contract_code, "customer_id": customer.id, "customer_name": customer.full_name, "status": contract.status, "created_at": contract.created_at}
+    return {"id": contract.id, "contract_code": contract.contract_code, "customer_id": customer.id, "customer_name": customer.full_name, "status": contract.status, "amount": contract.amount, "supplier": contract.supplier, "finance_application_id": contract.finance_application_id, "created_at": contract.created_at}
 
 
 @app.get("/contracts")
 def list_contracts(db: Session = Depends(get_db), user=Depends(require_roles("operator", "manager", "admin"))):
     rows = db.execute(select(models.Contract, models.Customer).join(models.Customer, models.Contract.customer_id == models.Customer.id).order_by(models.Contract.id.desc())).all()
-    return [{"id": c.id, "contract_code": c.contract_code, "customer_id": c.customer_id, "customer_name": customer.full_name, "status": c.status, "created_at": c.created_at, "reviewed_by": c.reviewed_by, "reviewed_at": c.reviewed_at, "signature_data": c.signature_data} for c, customer in rows]
+    return [{"id": c.id, "contract_code": c.contract_code, "customer_id": c.customer_id, "customer_name": customer.full_name, "status": c.status, "amount": c.amount, "supplier": c.supplier, "finance_application_id": c.finance_application_id, "created_at": c.created_at, "reviewed_by": c.reviewed_by, "reviewed_at": c.reviewed_at, "signature_data": c.signature_data} for c, customer in rows]
 
 
 @app.patch("/contracts/{contract_id}/review")
@@ -587,7 +609,9 @@ def create_stock_out(data: schemas.StockOutCreate, db: Session = Depends(get_db)
         raise HTTPException(status_code=404, detail="Shartnoma kodi topilmadi")
     if contract.status != "approved":
         raise HTTPException(status_code=409, detail="Chiqim uchun shartnoma avval tasdiqlangan bo'lishi kerak")
-    item = models.StockOut(contract_id=contract.id, amount=data.amount, status="pending", created_by=user.id)
+    if contract.amount is None or round(data.amount, 2) != round(contract.amount, 2):
+        raise HTTPException(status_code=400, detail="Chiqim summasi shartnoma summasiga teng bo‘lishi shart")
+    item = models.StockOut(contract_id=contract.id, amount=contract.amount, status="pending", created_by=user.id)
     db.add(item)
     db.flush()
     add_audit(db, user.id, "stock_out_created", f"Shartnoma: {contract.contract_code}; summa: {data.amount}")
@@ -634,7 +658,9 @@ def create_invoice(data: schemas.InvoiceCreate, db: Session = Depends(get_db), u
     )
     if not approved_stock_out:
         raise HTTPException(status_code=409, detail="Faktura yaratishdan oldin chiqim tasdiqlanishi kerak")
-    invoice = models.Invoice(contract_id=contract.id, supplier=data.supplier, amount=data.amount, status="pending", created_by=user.id)
+    if contract.amount is None or round(data.amount, 2) != round(contract.amount, 2) or data.supplier.strip() != (contract.supplier or ""):
+        raise HTTPException(status_code=400, detail="Faktura summasi va ta’minotchi shartnoma bilan bir xil bo‘lishi shart")
+    invoice = models.Invoice(contract_id=contract.id, supplier=contract.supplier, amount=contract.amount, status="pending", created_by=user.id)
     db.add(invoice)
     db.flush()
     add_audit(db, user.id, "invoice_created", f"Ta'minotchi: {invoice.supplier}; shartnoma: {contract.contract_code}; summa: {invoice.amount}")
