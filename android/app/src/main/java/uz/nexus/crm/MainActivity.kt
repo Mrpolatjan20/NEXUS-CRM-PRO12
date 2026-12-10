@@ -1298,7 +1298,7 @@ fun ApiPage(session: Session, page: String, back: () -> Unit, selectedContractCo
     var loading by remember(page) { mutableStateOf(true) }
     var error by remember(page) { mutableStateOf("") }
     var refresh by remember(page) { mutableIntStateOf(0) }
-    var dialog by remember(page) { mutableStateOf((page == "stock" || page == "invoices") && selectedContractCode.isNotBlank()) }
+    var dialog by remember(page) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(page, refresh) {
@@ -1358,14 +1358,8 @@ fun ApiPage(session: Session, page: String, back: () -> Unit, selectedContractCo
                     ActionButton("＋ Yangi mijoz va shartnoma") { onStartWorkflow() }
                     ContractRows(raw, session, { refresh++ }, onOpenStock, onOpenFinanceApplications)
                 }
-                "stock" -> {
-                    ActionButton("＋ Chiqim tovar kiritish") { dialog = true }
-                    StockRows(raw, session, { refresh++ }, onOpenInvoice)
-                }
-                "invoices" -> {
-                    ActionButton("＋ Faktura kiritish") { dialog = true }
-                    InvoiceRows(raw, session) { refresh++ }
-                }
+                "stock" -> StockRows(raw, session, { refresh++ })
+                "invoices" -> InvoiceRows(raw, session) { refresh++ }
                 "applications" -> {
                     ActionButton("＋ Yangi ariza") { dialog = true }
                     FinanceApplicationRows(raw, session) { refresh++ }
@@ -1543,14 +1537,7 @@ fun ContractRows(raw: String, session: Session, changed: () -> Unit, onOpenStock
                             OutlinedButton(onClick={ signingId = id; signingStatus = "rejected"; showSignatureDialog = true }) { Text("Imzo + rad etish") }
                         }
                     }
-                    if (status == "approved") {
-                        Spacer(Modifier.height(8.dp))
-                        Button(
-                            onClick = { onOpenStock(o.text("contract_code")) },
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = ButtonDefaults.buttonColors(containerColor = Green)
-                        ) { Text("📦 Chiqimga o‘tish") }
-                    }
+                    if (status == "approved") Text("Chiqim avtomatik yaratildi", color = Green, fontSize = 12.sp)
                 }
             }
         }
@@ -1603,14 +1590,7 @@ fun StockRows(raw: String, session: Session, changed: () -> Unit, onOpenInvoice:
                             OutlinedButton(onClick={ signingId = id; signingStatus = "rejected"; showSignatureDialog = true }){Text("Imzo + rad etish")}
                         }
                     }
-                    if (status == "approved") {
-                        Spacer(Modifier.height(8.dp))
-                        Button(
-                            onClick = { onOpenInvoice(o.text("contract_code"), o.optDouble("amount").toLong().toString()) },
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = ButtonDefaults.buttonColors(containerColor = Green)
-                        ) { Text("🧾 Fakturaga o‘tish") }
-                    }
+                    if (status == "approved") Text("Faktura avtomatik yaratildi", color = Green, fontSize = 12.sp)
                     if (o.text("signature_data").isNotBlank()) Text("✍ Imzo saqlangan", color = Green, fontSize = 12.sp)
                 }
             }
@@ -2398,6 +2378,20 @@ fun ReportRows(raw: String) {
         ReportTile("Shartnomalar", obj.optInt("contracts"))
         ReportTile("Chiqim yozuvlari", obj.optInt("stock_outs"))
         ReportTile("Fakturalar", obj.optInt("invoices"))
+        ReportTile("Tasdiqlangan savdolar", obj.optInt("approved_contracts"))
+        ReportMoneyTile("Umumiy qilingan savdo", obj.optDouble("total_sales"))
+        ReportMoneyTile("Tasdiqlangan chiqim tannarxi", obj.optDouble("approved_stock_amount"))
+        ReportMoneyTile("Tasdiqlangan ta’minotchi fakturalari", obj.optDouble("approved_invoice_amount"))
+    }
+}
+
+@Composable
+fun ReportMoneyTile(label: String, value: Double) {
+    Card(Modifier.fillMaxWidth().padding(bottom = 9.dp), colors = CardDefaults.cardColors(containerColor = CardSurface)) {
+        Row(Modifier.fillMaxWidth().padding(17.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(label, modifier = Modifier.weight(1f))
+            Text(String.format("%,.0f so‘m", value), color = Green, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+        }
     }
 }
 
