@@ -862,3 +862,31 @@ def review_finance_application(application_id: int, data: schemas.FinanceApplica
     db.commit()
     db.refresh(row)
     return finance_application_payload(db, row)
+
+
+# Ta'minotchilar: faqat administrator yaratadi va boshqaradi.
+@app.get("/suppliers")
+def list_suppliers(db: Session = Depends(get_db), user=Depends(require_roles("operator", "manager", "admin"))):
+    rows = db.scalars(select(models.Supplier).where(models.Supplier.is_active == True).order_by(models.Supplier.name)).all()
+    return [{"id": x.id, "name": x.name, "phone": x.phone, "address": x.address, "is_active": x.is_active} for x in rows]
+
+@app.post("/suppliers")
+def create_supplier(data: schemas.SupplierCreate, db: Session = Depends(get_db), admin=Depends(require_roles("admin"))):
+    name = data.name.strip()
+    if db.scalar(select(models.Supplier.id).where(models.Supplier.name == name)):
+        raise HTTPException(status_code=409, detail="Bu ta'minotchi avval yaratilgan")
+    row = models.Supplier(name=name, phone=data.phone.strip(), address=data.address.strip(), created_by=admin.id)
+    db.add(row); db.commit(); db.refresh(row)
+    add_audit(db, admin.id, "supplier_created", f"Ta'minotchi: {row.name}")
+    db.commit()
+    return {"id": row.id, "name": row.name, "phone": row.phone, "address": row.address, "is_active": row.is_active}
+
+@app.patch("/suppliers/{supplier_id}")
+def update_supplier(supplier_id: int, data: schemas.SupplierUpdate, db: Session = Depends(get_db), admin=Depends(require_roles("admin"))):
+    row = db.get(models.Supplier, supplier_id)
+    if not row: raise HTTPException(status_code=404, detail="Ta'minotchi topilmadi")
+    for key, value in data.model_dump(exclude_unset=True).items():
+        if isinstance(value, str): value = value.strip()
+        setattr(row, key, value)
+    db.commit(); db.refresh(row)
+    return {"id": row.id, "name": row.name, "phone": row.phone, "address": row.address, "is_active": row.is_active}
