@@ -3,6 +3,9 @@ package uz.nexus.crm
 import android.os.Bundle
 import android.app.DownloadManager
 import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.provider.Settings
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import androidx.biometric.BiometricManager
@@ -812,19 +815,37 @@ fun UpdatePage(back: () -> Unit) {
     var error by remember { mutableStateOf("") }
     var latestVersion by remember { mutableStateOf("") }
     var downloadUrl by remember { mutableStateOf("") }
-    var currentVersion by remember { mutableStateOf("1.0.0") }
+    var currentVersion by remember { mutableStateOf("—") }
+    var downloadId by remember { mutableStateOf<Long?>(null) }
+    var downloadReady by remember { mutableStateOf(false) }
+    var downloadFailed by remember { mutableStateOf(false) }
+    var downloadStatus by remember { mutableStateOf("") }
+
+    fun versionParts(value: String): List<Int> =
+        value.trim().removePrefix("v").split(".").map { it.toIntOrNull() ?: 0 }
+
+    fun isNewer(remote: String, local: String): Boolean {
+        val a = versionParts(remote)
+        val b = versionParts(local)
+        for (i in 0 until maxOf(a.size, b.size)) {
+            val av = a.getOrElse(i) { 0 }
+            val bv = b.getOrElse(i) { 0 }
+            if (av != bv) return av > bv
+        }
+        return false
+    }
 
     LaunchedEffect(Unit) {
         try {
-            currentVersion = context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "1.0.0"
+            currentVersion = context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "—"
             val release = withContext(Dispatchers.IO) {
                 val connection = URL("https://api.github.com/repos/Mrpolatjan20/NEXUS-CRM-PRO12/releases/latest").openConnection() as HttpURLConnection
                 try {
                     connection.connectTimeout = 15000
                     connection.readTimeout = 20000
                     connection.setRequestProperty("Accept", "application/vnd.github+json")
-                    connection.setRequestProperty("User-Agent", "NEXUS-CRM-Android")
-                    if (connection.responseCode !in 200..299) throw Exception("Yangilanish topilmadi")
+                    connection.setRequestProperty("User-Agent", "Mrpolatjan-CRM-Android")
+                    if (connection.responseCode !in 200..299) throw Exception("GitHub Release tekshiruvida xatolik: HTTP " + connection.responseCode)
                     JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
                 } finally { connection.disconnect() }
             }
@@ -837,7 +858,8 @@ fun UpdatePage(back: () -> Unit) {
                     break
                 }
             }
-            if (latestVersion.isBlank() || downloadUrl.isBlank()) error = "Hozircha Release APK chiqarilmagan."
+            if (latestVersion.isBlank()) error = "GitHub’da hali Release yaratilmagan."
+            else if (downloadUrl.isBlank()) error = "Release topildi, lekin Mrpolatjan-CRM.apk fayli yo‘q."
         } catch (e: Exception) {
             error = e.message ?: "Yangilanishni tekshirishda xatolik."
         } finally {
@@ -845,7 +867,63 @@ fun UpdatePage(back: () -> Unit) {
         }
     }
 
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    LaunchedEffect(downloadId) {
+        val id = downloadId ?: return@LaunchedEffect
+        val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+        while (!downloadReady && !downloadFailed) {
+            val cursor = manager.query(DownloadManager.Query().setFilterById(id))
+            try {
+                if (cursor != null && cursor.moveToFirst()) {
+                    when (cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))) {
+                        DownloadManager.STATUS_SUCCESSFUL -> {
+                            downloadReady = true
+                            downloadStatus = "APK muvaffaqiyatli yuklandi."
+                        }
+                        DownloadManager.STATUS_FAILED -> {
+                            downloadFailed = true
+                            val reason = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON))
+                            error = "APK yuklanmadi. Xato kodi: $reason"
+                        }
+                        DownloadManager.STATUS_RUNNING -> downloadStatus = "APK yuklanmoqda…"
+                        DownloadManager.STATUS_PENDING -> downloadStatus = "Yuklab olish navbatda…"
+                        DownloadManager.STATUS_PAUSED -> downloadStatus = "Yuklab olish vaqtincha to‘xtadi…"
+                    }
+                } else {
+                    downloadFailed = true
+                    error = "Yuklab olish vazifasi topilmadi. Qayta urinib ko‘ring."
+                }
+            } finally { cursor?.close() }
+            if (!downloadReady && !downloadFailed) kotlinx.coroutines.delay(900)
+        }
+    }
+
+    fun installDownloadedApk() {
+        val id = downloadId ?: return
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
+                val settingsIntent = Intent(
+                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:" + context.packageName)
+                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(settingsIntent)
+                error = "Ruxsatni yoqing, ilovaga qayting va O‘RNATISH tugmasini yana bosing."
+                return
+            }
+            val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+            val apkUri = manager.getUriForDownloadedFile(id)
+                ?: throw Exception("Yuklangan APK manzili topilmadi. Qayta yuklab oling.")
+            val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(apkUri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(installIntent)
+            error = ""
+        } catch (e: Exception) {
+            error = e.message ?: "Android o‘rnatish oynasini ochib bo‘lmadi."
+        }
+    }
+
+    Column(Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("‹ Orqaga", color = Green, fontWeight = FontWeight.Bold,
                 modifier = Modifier.clickable { back() }.padding(8.dp))
@@ -853,40 +931,59 @@ fun UpdatePage(back: () -> Unit) {
         }
         Card(colors = CardDefaults.cardColors(containerColor = CardSurface), shape = RoundedCornerShape(16.dp)) {
             Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("NEXUS CRM", color = Green, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Text("MRPOLATJAN CRM", color = Green, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                 Text("O‘rnatilgan versiya: $currentVersion", color = PrimaryText)
                 if (checking) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator(Modifier.size(22.dp), color = Green)
                         Spacer(Modifier.width(10.dp))
-                        Text("Yangilanish tekshirilmoqda…")
+                        Text("Yangilanish tekshirilmoqda…", color = PrimaryText)
                     }
                 } else if (latestVersion.isNotBlank() && downloadUrl.isNotBlank()) {
                     Text("Oxirgi versiya: $latestVersion", color = PrimaryText)
-                    if (latestVersion != currentVersion) {
+                    if (isNewer(latestVersion, currentVersion)) {
                         Text("Yangi versiya mavjud.", color = Green, fontWeight = FontWeight.SemiBold)
-                        Button(
-                            onClick = {
-                                try {
-                                    val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-                                    val request = DownloadManager.Request(Uri.parse(downloadUrl))
-                                        .setTitle("NEXUS CRM yangilanishi")
-                                        .setDescription("APK yuklab olinmoqda. Yuklangach bildirishnomani bosing.")
-                                        .setMimeType("application/vnd.android.package-archive")
-                                        .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                                        .setDestinationInExternalFilesDir(context, Environment.DIRECTORY_DOWNLOADS, "Mrpolatjan-CRM.apk")
-                                    manager.enqueue(request)
-                                    Toast.makeText(context, "APK yuklanmoqda. Tugagach bildirishnomani bosing.", Toast.LENGTH_LONG).show()
-                                } catch (e: Exception) {
-                                    error = e.message ?: "Yuklab olish boshlanmadi."
-                                }
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = Green),
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text("YANGILANISHNI YUKLAB OLISH") }
-                        Text("Yuklab olish tugagach Android o‘rnatish oynasini oching va tasdiqlang. Ilovani o‘chirish shart emas.", color = Color.Gray, fontSize = 12.sp)
+                        if (downloadId == null || downloadFailed) {
+                            Button(
+                                onClick = {
+                                    try {
+                                        error = ""
+                                        downloadReady = false
+                                        downloadFailed = false
+                                        downloadStatus = "Yuklab olish boshlanmoqda…"
+                                        val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+                                        val request = DownloadManager.Request(Uri.parse(downloadUrl))
+                                            .setTitle("Mrpolatjan CRM v$latestVersion")
+                                            .setDescription("Ilova yangilanishi yuklab olinmoqda")
+                                            .setMimeType("application/vnd.android.package-archive")
+                                            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                                            .setAllowedOverMetered(true)
+                                            .setAllowedOverRoaming(false)
+                                            .setDestinationInExternalFilesDir(context, Environment.DIRECTORY_DOWNLOADS, "Mrpolatjan-CRM-$latestVersion.apk")
+                                        downloadId = manager.enqueue(request)
+                                    } catch (e: Exception) {
+                                        error = e.message ?: "Yuklab olish boshlanmadi."
+                                        downloadFailed = true
+                                    }
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = Green),
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("YANGILANISHNI YUKLAB OLISH") }
+                        } else if (downloadReady) {
+                            Text("✓ APK yuklab olindi", color = Green, fontWeight = FontWeight.Bold)
+                            Button(onClick = { installDownloadedApk() }, colors = ButtonDefaults.buttonColors(containerColor = Green), modifier = Modifier.fillMaxWidth()) {
+                                Text("O‘RNATISHNI BOSHLASH")
+                            }
+                        } else {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                CircularProgressIndicator(Modifier.size(20.dp), color = Green)
+                                Spacer(Modifier.width(10.dp))
+                                Text(downloadStatus, color = PrimaryText)
+                            }
+                        }
+                        Text("O‘rnatish vaqtida Android ruxsat so‘rashi mumkin. Ruxsatni yoqib, ilovaga qayting va o‘rnatishni davom ettiring. Ma’lumotlaringiz saqlanadi.", color = SecondaryText, fontSize = 12.sp)
                     } else {
-                        Text("Ilova eng so‘nggi versiyada.", color = Green, fontWeight = FontWeight.SemiBold)
+                        Text("✓ Ilova eng so‘nggi versiyada.", color = Green, fontWeight = FontWeight.SemiBold)
                     }
                 }
                 if (error.isNotBlank()) Text(error, color = Color(0xFFB3261E), fontSize = 13.sp)
@@ -894,7 +991,6 @@ fun UpdatePage(back: () -> Unit) {
         }
     }
 }
-
 
 @Composable
 fun HomePage(open: (String) -> Unit) {
