@@ -135,6 +135,11 @@ def reports_summary(db: Session = Depends(get_db), user=Depends(require_roles("o
         if status is not None:
             query = query.where(model.status == status)
         return int(db.scalar(query) or 0)
+    approved_contracts = db.scalars(select(models.Contract).where(models.Contract.status == "approved")).all()
+    total_sales = 0.0
+    for contract in approved_contracts:
+        finance = db.get(models.FinanceApplication, contract.finance_application_id) if contract.finance_application_id else None
+        total_sales += float(finance.total_amount if finance else (contract.amount or 0))
     return {
         "customers": count(models.Customer),
         "finance_applications": count(models.FinanceApplication),
@@ -144,6 +149,10 @@ def reports_summary(db: Session = Depends(get_db), user=Depends(require_roles("o
         "contracts": count(models.Contract),
         "stock_outs": count(models.StockOut),
         "invoices": count(models.Invoice),
+        "approved_contracts": len(approved_contracts),
+        "total_sales": round(total_sales, 2),
+        "approved_stock_amount": round(float(db.scalar(select(func.coalesce(func.sum(models.StockOut.amount), 0)).where(models.StockOut.status == "approved")) or 0), 2),
+        "approved_invoice_amount": round(float(db.scalar(select(func.coalesce(func.sum(models.Invoice.amount), 0)).where(models.Invoice.status == "approved")) or 0), 2),
     }
 
 
@@ -639,6 +648,8 @@ def list_contracts(db: Session = Depends(get_db), user=Depends(require_roles("op
             "reviewed_by": contract.reviewed_by,
             "reviewed_at": contract.reviewed_at,
             "signature_data": contract.signature_data,
+            "products": ([{"name": p.name, "category": p.category, "supplier": p.supplier, "unit_price": p.unit_price, "quantity": p.quantity, "line_total": p.unit_price * p.quantity} for p in db.scalars(select(models.FinanceProduct).where(models.FinanceProduct.application_id == finance.id)).all()] if finance else []),
+            "total_amount": finance.total_amount if finance else contract.amount,
         })
     return result
 
@@ -664,9 +675,17 @@ def review_contract(contract_id: int, data: schemas.RecordReview, db: Session = 
     contract.signature_data = data.signature_data
     contract.reviewed_by = manager.id
     contract.reviewed_at = datetime.now(timezone.utc)
+    # Shartnoma tasdiqlanishi bilan chiqimni avtomatik yaratamiz.
+    if data.status == "approved":
+        existing_stock = db.scalar(select(models.StockOut.id).where(models.StockOut.contract_id == contract.id).limit(1))
+        if not existing_stock:
+            stock = models.StockOut(contract_id=contract.id, amount=contract.amount or 0, status="pending", created_by=manager.id)
+            db.add(stock)
+            db.flush()
+            add_audit(db, manager.id, "stock_out_auto_created", f"Shartnoma {contract.contract_code}; chiqim avtomatik yaratildi")
     add_audit(db, manager.id, "contract_reviewed", f"Kod: {contract.contract_code}; status: {data.status}; izoh: {data.comment or ''}")
     db.commit()
-    return {"id": contract.id, "status": contract.status}
+    return {"id": contract.id, "status": contract.status, "stock_out_created": data.status == "approved"}
 
 
 # Chiqim tovarlar
@@ -691,7 +710,12 @@ def create_stock_out(data: schemas.StockOutCreate, db: Session = Depends(get_db)
 @app.get("/stock-outs")
 def list_stock_outs(db: Session = Depends(get_db), user=Depends(require_roles("operator", "manager", "admin"))):
     rows = db.execute(select(models.StockOut, models.Contract, models.Customer).join(models.Contract, models.StockOut.contract_id == models.Contract.id).join(models.Customer, models.Contract.customer_id == models.Customer.id).order_by(models.StockOut.id.desc())).all()
-    return [{"id": item.id, "contract_id": contract.id, "contract_code": contract.contract_code, "customer_name": customer.full_name, "amount": item.amount, "status": item.status, "created_at": item.created_at} for item, contract, customer in rows]
+    result = []
+    for item, contract, customer in rows:
+        finance = db.get(models.FinanceApplication, contract.finance_application_id) if contract.finance_application_id else None
+        products = db.scalars(select(models.FinanceProduct).where(models.FinanceProduct.application_id == finance.id)).all() if finance else []
+        result.append({"id": item.id, "contract_id": contract.id, "contract_code": contract.contract_code, "customer_name": customer.full_name, "amount": item.amount, "status": item.status, "created_at": item.created_at, "supplier": contract.supplier, "products": [{"name": p.name, "category": p.category, "supplier": p.supplier, "unit_price": p.unit_price, "quantity": p.quantity, "line_total": p.unit_price * p.quantity} for p in products]})
+    return result
 
 
 @app.patch("/stock-outs/{item_id}/review")
@@ -768,7 +792,13 @@ def create_invoice(data: schemas.InvoiceCreate, db: Session = Depends(get_db), u
 @app.get("/invoices")
 def list_invoices(db: Session = Depends(get_db), user=Depends(require_roles("operator", "manager", "admin"))):
     rows = db.execute(select(models.Invoice, models.Contract).join(models.Contract, models.Invoice.contract_id == models.Contract.id).order_by(models.Invoice.id.desc())).all()
-    return [{"id": invoice.id, "supplier": invoice.supplier, "contract_id": contract.id, "contract_code": contract.contract_code, "amount": invoice.amount, "status": invoice.status, "created_at": invoice.created_at} for invoice, contract in rows]
+    result = []
+    for invoice, contract in rows:
+        finance = db.get(models.FinanceApplication, contract.finance_application_id) if contract.finance_application_id else None
+        customer = db.get(models.Customer, contract.customer_id)
+        products = db.scalars(select(models.FinanceProduct).where(models.FinanceProduct.application_id == finance.id)).all() if finance else []
+        result.append({"id": invoice.id, "supplier": invoice.supplier, "contract_id": contract.id, "contract_code": contract.contract_code, "customer_name": customer.full_name if customer else "", "amount": invoice.amount, "status": invoice.status, "created_at": invoice.created_at, "products": [{"name": p.name, "category": p.category, "supplier": p.supplier, "unit_price": p.unit_price, "quantity": p.quantity, "line_total": p.unit_price * p.quantity} for p in products]})
+    return result
 
 
 @app.patch("/invoices/{invoice_id}/review")
