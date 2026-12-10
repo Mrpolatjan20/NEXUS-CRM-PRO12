@@ -359,6 +359,14 @@ def create_customer(
             detail="Ommaviy oferta va shaxsiy ma’lumotlarga rozilik talab qilinadi",
         )
 
+    # Telefon raqami avval ro‘yxatdan o‘tgan bo‘lsa, mavjud mijozni qaytaramiz.
+    incoming_phone = "".join(ch for ch in data.phone if ch.isdigit())
+    existing_customers = db.scalars(select(models.Customer).order_by(models.Customer.id.desc())).all()
+    for saved_customer in existing_customers:
+        saved_phone = "".join(ch for ch in (saved_customer.phone or "") if ch.isdigit())
+        if saved_phone == incoming_phone and len(incoming_phone) >= 7:
+            return saved_customer
+
     if data.passport_number:
         exists = db.scalar(
             select(models.Customer).where(
@@ -410,14 +418,19 @@ def create_customer(
 # Mijozlar ro'yxati
 @app.get("/customers", response_model=list[schemas.CustomerOut])
 def list_customers(
+    phone: str | None = None,
     db: Session = Depends(get_db),
     user=Depends(require_roles("operator", "manager", "admin")),
 ):
-    return db.scalars(
-        select(models.Customer).order_by(
-            models.Customer.id.desc()
-        )
-    ).all()
+    # Ro‘yxat hech qachon ommaviy ko‘rsatilmaydi; faqat telefon bo‘yicha qidiruv.
+    if not phone or len("".join(ch for ch in phone if ch.isdigit())) < 7:
+        return []
+    needle = "".join(ch for ch in phone if ch.isdigit())
+    rows = db.scalars(select(models.Customer).order_by(models.Customer.id.desc())).all()
+    return [
+        customer for customer in rows
+        if needle in "".join(ch for ch in (customer.phone or "") if ch.isdigit())
+    ][:20]
 
 
 # Ariza yaratish
