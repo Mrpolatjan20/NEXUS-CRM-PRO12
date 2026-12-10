@@ -55,6 +55,8 @@ with engine.begin() as connection:
         connection.execute(text("ALTER TABLE finance_applications ADD COLUMN income_type VARCHAR(30) NOT NULL DEFAULT 'informal'"))
     if "payment_day" not in finance_columns:
         connection.execute(text("ALTER TABLE finance_applications ADD COLUMN payment_day INTEGER NOT NULL DEFAULT 1"))
+    if "signature_data" not in finance_columns:
+        connection.execute(text("ALTER TABLE finance_applications ADD COLUMN signature_data TEXT"))
     invoices_columns = {column["name"] for column in inspect(engine).get_columns("invoices")}
     if "signature_data" not in invoices_columns:
         connection.execute(text("ALTER TABLE invoices ADD COLUMN signature_data TEXT"))
@@ -774,6 +776,7 @@ def finance_application_payload(db, application):
         "customer_name": customer.full_name if customer else "",
         "term_months": application.term_months,
         "payment_day": application.payment_day,
+        "signature_saved": bool(application.signature_data),
         "income_type": application.income_type,
         "credit_limit": {"informal": 4000000, "budget": 25000000, "formal": 15000000, "pensioner": 10000000}.get(application.income_type, 4000000),
         "markup_percent": application.markup_percent,
@@ -900,6 +903,7 @@ def review_finance_application(application_id: int, data: schemas.FinanceApplica
     if row.status != "pending":
         raise HTTPException(status_code=409, detail="Ariza avval ko'rib chiqilgan")
     row.status = data.status
+    row.signature_data = data.signature_data
     row.reviewed_by = manager.id
     row.reviewed_at = datetime.now(timezone.utc)
     add_audit(db, manager.id, "finance_application_reviewed", f"Ariza ID: {row.id}; status: {data.status}; izoh: {data.comment or ''}")
@@ -941,7 +945,7 @@ def _catalog_seed():
     catalog = []
     def add(category, brand, models_list, variants):
         for model_name in models_list:
-            for variant in variants:
+            for variant in (variants or [""]):
                 catalog.append({"id": len(catalog)+1, "category": category, "brand": brand, "name": f"{brand} {model_name} {variant}".strip(), "variant": variant})
     phones = {
       "Apple": ["iPhone 11","iPhone 12","iPhone 13","iPhone 14","iPhone 15","iPhone 16","iPhone 16e","iPhone 17","iPhone 17 Pro","iPhone 17 Pro Max"],
@@ -968,7 +972,7 @@ def _catalog_seed():
       "Bosch": ["Kir yuvish mashinasi","Muzlatgich","Idish yuvish mashinasi","Changyutgich"]
     }
     for brand, models_list in household.items():
-        add("Maishiy texnikalar", brand, models_list, ["6 kg","7 kg","8 kg","9 kg","10 kg","32 dyuym","43 dyuym","50 dyuym","55 dyuym","12 000 BTU","18 000 BTU"])
+        add("Maishiy texnikalar", brand, models_list, [])
     construction = {
       "Knauf": ["Gipsokarton","Shpaklyovka","Gipsli suvoq","Profil"],
       "Ceresit": ["Kafel yelimi","Fasad yelimi","Gruntovka","Gidroizolyatsiya"],
@@ -978,7 +982,7 @@ def _catalog_seed():
       "Mahalliy": ["Sement","G‘isht","Gazoblok","Shlakoblok","Tom yopish profnastil","Shifer","OSB plita","Fanera","Mineral paxta","Penoplast","Keramik plitka","Laminat","Linoleum","Bo‘yoq","Emulsiya","Yog‘och brus","Taxta","Mix","Samorez","Elektr kabel"]
     }
     for brand, models_list in construction.items():
-        add("Qurilish mahsulotlari", brand, models_list, ["standart","kichik qadoq","25 kg","40 kg","50 kg","3 m","4 m","6 m"])
+        add("Qurilish mahsulotlari", brand, models_list, [])
     tools = {
       "Bosch": ["Perforator","Drel","Bolgarka","Lobzik","Diskli arra","Shurupovyort","Payvandlash apparati"],
       "Makita": ["Perforator","Drel","Bolgarka","Lobzik","Diskli arra","Shurupovyort"],
@@ -990,7 +994,7 @@ def _catalog_seed():
       "Mahalliy": ["Beton aralashtirgich","Suv nasosi","Havo kompressori","Generator","Narvon","Iskala","Beton vibrator","Plitka kesgich","Lazerli nivelir","Elektr uzaytirgich","Qo‘l aravasi","Silliqlash mashinasi"]
     }
     for brand, models_list in tools.items():
-        add("Qurilish uskunalari", brand, models_list, ["600 W","800 W","1000 W","1200 W","1500 W","1800 W","2 kW","3 kW"])
+        add("Qurilish uskunalari", brand, models_list, [])
     return catalog
 
 PRODUCT_CATALOG = _catalog_seed()
