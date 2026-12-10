@@ -1079,4 +1079,4 @@ def get_product_catalog(category: str | None = None, q: str | None = None, user=
     if q:
         needle = q.strip().casefold()
         rows = [x for x in rows if needle in x["name"].casefold() or needle in x["brand"].casefold()]
-    return {"categories": ["Smartfonlar", "Maishiy texnikalar", "Qurilish mahsulotlari", "Qurilish uskunalari"], "total": len(rows), "items": rows[:500]}
+    return {"categories": ["Smartfonlar", "Maishiy texnikalar", "Qurilish mahsulotlari", "Qurilish uskunalari"], "total": len(rows), "items": rows[:2000]}
