@@ -42,7 +42,7 @@ class CustomerCreate(BaseModel):
     pinfl: str | None = Field(default=None, pattern=r"^\d{14}$")
     phone: str = Field(min_length=7, max_length=30)
     address: str | None = None
-    photo_data: str | None = Field(default=None, max_length=200000)
+    photo_data: str | None = Field(default=None, max_length=1500000)
     offer_accepted: bool = False
     personal_data_consent: bool = False
     income_type: Literal["formal", "budget", "pensioner", "informal"]
@@ -134,6 +134,7 @@ class FinanceApplicationCreate(BaseModel):
     customer_id: int
     income_type: Literal["informal", "budget", "formal", "pensioner"] = "informal"
     term_months: int = Field(default=12, ge=1, le=36)
+    payment_day: int = Field(default=1, ge=1, le=28)
     products: list[FinanceProductIn] = Field(min_length=1, max_length=30)
     guarantors: list[FinanceGuarantorIn] = Field(default_factory=list, max_length=5)
 
