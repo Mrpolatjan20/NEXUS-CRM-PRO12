@@ -178,14 +178,26 @@ fun NexusApp() {
 
     LaunchedEffect(Unit) {
         try {
-            // Keep the saved token for biometric login, but do not bypass the login screen.
-            secureSessionPrefs(context).getString("access_token", null)
+            val prefs = secureSessionPrefs(context)
+            val savedToken = prefs.getString("access_token", null)
+            if (!savedToken.isNullOrBlank()) {
+                try {
+                    val me = JSONObject(api("GET", "/me", savedToken))
+                    session = Session(savedToken, me.text("username"), me.text("full_name"), me.text("role"))
+                } catch (e: Exception) {
+                    // Keep the encrypted token if the network is temporarily unavailable.
+                    // A rejected/expired token is removed; user can sign in again.
+                    if ((e.message ?: "").contains("401") || (e.message ?: "").contains("403")) {
+                        prefs.edit().remove("access_token").apply()
+                    }
+                }
+            }
         } catch (_: Exception) {
-            try { secureSessionPrefs(context).edit().clear().apply() } catch (_: Exception) {}
+            // Encryption/key recovery issues must not crash the app or expose credentials.
         } finally {
             restoring = false
         }
-        kotlinx.coroutines.delay(1200)
+        kotlinx.coroutines.delay(500)
         splash = false
     }
 
@@ -199,30 +211,35 @@ fun NexusApp() {
         }
     } else if (session == null) {
         LoginScreen(
-            onLogin = { loggedIn ->
+            onLogin = { loggedIn, rememberMe ->
                 try {
-                    secureSessionPrefs(context).edit()
-                        .putString("access_token", loggedIn.token)
-                        .apply()
+                    val editor = secureSessionPrefs(context).edit()
+                    if (rememberMe) editor.putString("access_token", loggedIn.token)
+                    else editor.remove("access_token")
+                    editor.apply()
                 } catch (_: Exception) {
-                    Toast.makeText(context, "Sessiyani saqlab bo‘lmadi", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "Sessiyani xavfsiz saqlab bo‘lmadi", Toast.LENGTH_SHORT).show()
                 }
                 session = loggedIn
             }
         )
     } else {
-        MainDashboard(session!!, logout = { session = null })
+        MainDashboard(session!!, logout = {
+            try { secureSessionPrefs(context).edit().clear().apply() } catch (_: Exception) {}
+            session = null
+        })
     }
 }
 
 @Composable
-fun LoginScreen(onLogin: (Session) -> Unit) {
+fun LoginScreen(onLogin: (Session, Boolean) -> Unit) {
     val context = LocalContext.current
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
     var hasSavedLogin by remember { mutableStateOf(false) }
+    var rememberMe by remember { mutableStateOf(true) }
     var hasFaceTemplate by remember { mutableStateOf(FaceTemplateStore.exists(context)) }
     var showFaceCamera by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -292,6 +309,13 @@ fun LoginScreen(onLogin: (Session) -> Unit) {
                             singleLine = true,
                             shape = RoundedCornerShape(14.dp)
                         )
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Checkbox(checked = rememberMe, onCheckedChange = { rememberMe = it })
+                            Text("Meni eslab qol", color = PrimaryText, fontSize = 14.sp)
+                        }
                         if (error.isNotBlank()) {
                             Text(error, color = Color.Red, modifier = Modifier.padding(top = 10.dp), fontSize = 13.sp)
                         }
@@ -305,7 +329,7 @@ fun LoginScreen(onLogin: (Session) -> Unit) {
                                             val response = JSONObject(api("POST", "/auth/login", body = JSONObject().put("username", username.trim()).put("password", password)))
                                             val token = response.getString("access_token")
                                             val me = JSONObject(api("GET", "/me", token))
-                                            onLogin(Session(token, me.text("username"), me.text("full_name"), me.text("role")))
+                                            onLogin(Session(token, me.text("username"), me.text("full_name"), me.text("role")), rememberMe)
                                         } catch (e: Exception) {
                                             error = e.message ?: "Ulanish xatosi"
                                         } finally { loading = false }
@@ -390,7 +414,7 @@ fun LoginScreen(onLogin: (Session) -> Unit) {
                                 throw Exception("Yuz mos kelmadi. Yaxshiroq yorug‘likda qayta urinib ko‘ring yoki login-parol bilan kiring.")
                             }
                             val me = JSONObject(api("GET", "/me", savedToken))
-                            onLogin(Session(savedToken, me.text("username"), me.text("full_name"), me.text("role")))
+                            onLogin(Session(savedToken, me.text("username"), me.text("full_name"), me.text("role")), rememberMe)
                         } catch (e: Exception) {
                             error = e.message ?: "Yuz orqali kirishda xatolik."
                         } finally {
