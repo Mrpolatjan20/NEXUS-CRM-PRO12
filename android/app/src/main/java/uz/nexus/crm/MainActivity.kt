@@ -2054,6 +2054,7 @@ fun ReportTile(label: String, value: Int) {
 
 @Composable
 fun CustomerForm(close: () -> Unit, save: (String, String, String, String, String, String, String, String, Boolean, Boolean) -> Unit) {
+    var step by remember { mutableIntStateOf(0) }
     var name by remember { mutableStateOf("") }
     var offerAccepted by remember { mutableStateOf(false) }
     var personalDataConsent by remember { mutableStateOf(false) }
@@ -2064,191 +2065,151 @@ fun CustomerForm(close: () -> Unit, save: (String, String, String, String, Strin
     var passportNumber by remember { mutableStateOf("") }
     var pinfl by remember { mutableStateOf("") }
     var photoData by remember { mutableStateOf("") }
-    var cameraError by remember { mutableStateOf("") }
+    var problem by remember { mutableStateOf("") }
     var showCamera by remember { mutableStateOf(false) }
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val cameraPermission = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        if (granted) showCamera = true else cameraError = "Kameradan foydalanish uchun ruxsat bering."
+    val context = LocalContext.current
+    val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) showCamera = true else problem = "Kameradan foydalanish uchun ruxsat bering."
     }
+    val names = listOf("Pasport", "Rozilik", "Yuz va aloqa", "Tekshirish")
+    val series = normalizePassportSeries(passportSeries)
+    val passportOk = series.matches(Regex("^[A-Z]{2}$")) && passportNumber.matches(Regex("^\\d{7}$"))
+    val dateOk = Regex("^\\d{2}\\.\\d{2}\\.\\d{4}$").matches(birthDate)
+    val pinflOk = pinfl.isBlank() || pinfl.matches(Regex("^\\d{14}$"))
+    val nameOk = name.trim().length >= 2
+    val phoneOk = phone.filter(Char::isDigit).length >= 7
 
-    Dialog(
-        onDismissRequest = close,
-        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            color = Color(0xFFF4F7FF)
-        ) {
+    Dialog(onDismissRequest = close, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.fillMaxSize(), color = Color(0xFFF4F3FA)) {
             Column(Modifier.fillMaxSize()) {
-                Row(
-                    Modifier.fillMaxWidth().background(CardSurface).padding(horizontal = 18.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("‹", color = Green, fontSize = 32.sp, modifier = Modifier.clickable { close() })
+                Row(Modifier.fillMaxWidth().background(CardSurface).padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("‹", color = Green, fontSize = 32.sp, modifier = Modifier.clickable { if (step > 0) { step--; problem = "" } else close() })
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("Mijoz qo‘shish", color = Color(0xFF10264D), fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                        Text("Mijoz ma’lumotlarini kiriting", color = SecondaryText, fontSize = 12.sp)
+                        Text("Yangi mijoz qo‘shish", color = PrimaryText, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        Text("Anketani bosqichma-bosqich to‘ldiring", color = SecondaryText, fontSize = 12.sp)
                     }
-                    Text("Mrpolatjan CRM", color = Green, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text("${step + 1}/4", color = Green, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 }
-                Column(
-                    Modifier.fillMaxSize().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 12.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Spacer(Modifier.height(4.dp))
-                    Box(
-                        Modifier.size(142.dp).background(Color(0xFFDCE8FF), androidx.compose.foundation.shape.CircleShape)
-                            .clickable {
-                                if (androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) showCamera = true
-                                else cameraPermission.launch(android.Manifest.permission.CAMERA)
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (photoData.isNotBlank()) {
-                            val preview = remember(photoData) {
-                                try {
-                                    val bytes = Base64.decode(photoData, Base64.DEFAULT)
-                                    android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-                                } catch (_: Exception) { null }
-                            }
-                            if (preview != null) Image(
-                                preview.asImageBitmap(),
-                                contentDescription = "Mijoz surati",
-                                modifier = Modifier.fillMaxSize().clip(androidx.compose.foundation.shape.CircleShape),
-                                contentScale = androidx.compose.ui.layout.ContentScale.Crop
-                            ) else Text("👤", fontSize = 58.sp)
-                        } else {
-                            Text("👤", color = Color(0xFF6F91D0), fontSize = 66.sp)
-                        }
-                        Box(
-                            Modifier.align(Alignment.BottomEnd).size(44.dp)
-                                .background(Green, androidx.compose.foundation.shape.CircleShape)
-                                .clickable {
-                                    if (androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) showCamera = true
-                                    else cameraPermission.launch(android.Manifest.permission.CAMERA)
-                                },
-                            contentAlignment = Alignment.Center
-                        ) { Text("📷", fontSize = 20.sp) }
+                Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        repeat(4) { i -> Box(Modifier.weight(1f).height(5.dp).clip(RoundedCornerShape(8.dp)).background(if (i <= step) Green else Color(0xFFD9D9E2))) }
                     }
-                    Text(if (photoData.isBlank()) "Yuz rasmini olish" else "Surat biriktirildi", color = Green, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp, bottom = 16.dp))
-                    Card(
-                        Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(22.dp),
-                        colors = CardDefaults.cardColors(containerColor = CardSurface),
-                        elevation = CardDefaults.cardElevation(3.dp)
-                    ) {
-                        Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                            Text("SHAXSIY MA’LUMOTLAR", color = Green, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            Spacer(Modifier.height(10.dp))
-                            OutlinedTextField(name, { name = it }, label = { Text("F.I.Sh.") }, singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp))
-                            Spacer(Modifier.height(9.dp))
-                            OutlinedTextField(phone, { phone = it }, label = { Text("Telefon raqami") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp))
-                            Spacer(Modifier.height(16.dp))
-                            Text("PASPORT MA’LUMOTLARI", color = Green, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            Spacer(Modifier.height(9.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedTextField(
-                                    passportSeries,
-                                    { passportSeries = normalizePassportSeries(it) },
-                                    label = { Text("Seriya") }, placeholder = { Text("AA") },
-                                    singleLine = true, modifier = Modifier.weight(0.8f), shape = RoundedCornerShape(13.dp)                                )
-                                OutlinedTextField(
-                                    passportNumber,
-                                    { passportNumber = it.filter(Char::isDigit).take(7) },
-                                    label = { Text("Pasport raqami") }, placeholder = { Text("1234567") },
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                    singleLine = true, modifier = Modifier.weight(1.4f), shape = RoundedCornerShape(13.dp)
-                                )
-                            }
-                            Spacer(Modifier.height(9.dp))
-                            OutlinedTextField(
-                                pinfl, { pinfl = it.filter(Char::isDigit).take(14) },
-                                label = { Text("JSHSHIR (14 raqam)") }, placeholder = { Text("14 xonali raqam") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp)
-                            )
-                            Spacer(Modifier.height(9.dp))
-                            OutlinedTextField(
-                                birthDate,
-                                { birthDate = it.filter { ch -> ch.isDigit() || ch == '.' }.take(10) },
-                                label = { Text("Tug‘ilgan sana") }, placeholder = { Text("KK.OO.YYYY") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp)
-                            )
-                            Spacer(Modifier.height(9.dp))
-                            OutlinedTextField(address, { address = it }, label = { Text("Manzil") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp))
-                            Spacer(Modifier.height(14.dp))
-                            Text("ROZILIK VA OFERTA", color = Green, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            Row(verticalAlignment = Alignment.Top) {
-                                Checkbox(checked = offerAccepted, onCheckedChange = { offerAccepted = it })
-                                Column(Modifier.weight(1f).padding(top = 10.dp)) {
-                                    Text("Ommaviy oferta shartlari bilan tanishdim va roziman", fontSize = 13.sp, color = PrimaryText)
+                    Text(names[step], color = PrimaryText, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp))
+                }
+                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    when (step) {
+                        0 -> {
+                            Text("Ma’lumotlarni to‘ldiring", color = PrimaryText, fontSize = 23.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 18.dp))
+                            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = CardSurface)) {
+                                Column(Modifier.padding(18.dp)) {
+                                    Text("PASPORT MA’LUMOTLARI", color = Green, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    Spacer(Modifier.height(12.dp))
+                                    OutlinedTextField(passportSeries, { passportSeries = normalizePassportSeries(it); problem = "" }, label = { Text("Pasport seriyasi") }, placeholder = { Text("AA") }, singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp))
+                                    Spacer(Modifier.height(12.dp))
+                                    OutlinedTextField(passportNumber, { passportNumber = it.filter(Char::isDigit).take(7); problem = "" }, label = { Text("Pasport raqami") }, placeholder = { Text("1234567") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp))
+                                    Spacer(Modifier.height(12.dp))
+                                    OutlinedTextField(birthDate, { birthDate = it.filter { ch -> ch.isDigit() || ch == '.' }.take(10); problem = "" }, label = { Text("Tug‘ilgan kun, oy, yil") }, placeholder = { Text("KK.OO.YYYY") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp))
+                                    Spacer(Modifier.height(12.dp))
+                                    OutlinedTextField(pinfl, { pinfl = it.filter(Char::isDigit).take(14); problem = "" }, label = { Text("JSHSHIR (ixtiyoriy, 14 raqam)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp))
                                 }
                             }
-                            Row(verticalAlignment = Alignment.Top) {
-                                Checkbox(checked = personalDataConsent, onCheckedChange = { personalDataConsent = it })
-                                Column(Modifier.weight(1f).padding(top = 10.dp)) {
-                                    Text("Shaxsga doir ma’lumotlarimni yig‘ish va qayta ishlashga roziman", fontSize = 13.sp, color = Color(0xFF263650))
-                                    Text("Rozilik mijozga tushuntirilgandan keyin belgilanadi.", fontSize = 11.sp, color = Color.Gray)
+                            Text("Pasport ma’lumotlarini hujjat bilan solishtirib kiriting.", color = SecondaryText, fontSize = 12.sp, modifier = Modifier.padding(12.dp))
+                        }
+                        1 -> {
+                            Text("Ommaviy oferta shartlari", color = PrimaryText, fontSize = 23.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 18.dp))
+                            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = CardSurface)) {
+                                Column(Modifier.padding(18.dp)) {
+                                    Text("SHAXSGA DOIR MA’LUMOTLARNI ISHLOV BERISHGA ROZILIK", color = PrimaryText, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                                    Spacer(Modifier.height(12.dp))
+                                    Text("Ushbu rozilik bilan mijoz shaxsiy ma’lumotlarini kiritish, saqlash, tizimlashtirish va qonuniy maqsadlarda qayta ishlash shartlari bilan tanishganini tasdiqlaydi. Ma’lumotlar faqat mijozga tushuntirilgan maqsadlar doirasida ishlatilishi kerak.", color = PrimaryText, fontSize = 14.sp, lineHeight = 21.sp)
+                                    Spacer(Modifier.height(16.dp))
+                                    Row(verticalAlignment = Alignment.Top) {
+                                        Checkbox(checked = offerAccepted, onCheckedChange = { offerAccepted = it; problem = "" })
+                                        Text("Ommaviy oferta shartlari bilan tanishdim va roziman", color = PrimaryText, fontSize = 14.sp, modifier = Modifier.padding(top = 10.dp))
+                                    }
+                                    Divider(color = Color(0xFFE5E5E5))
+                                    Row(verticalAlignment = Alignment.Top) {
+                                        Checkbox(checked = personalDataConsent, onCheckedChange = { personalDataConsent = it; problem = "" })
+                                        Text("Shaxsga doir ma’lumotlarimni yig‘ish va qayta ishlashga roziman", color = PrimaryText, fontSize = 14.sp, modifier = Modifier.padding(top = 10.dp))
+                                    }
                                 }
                             }
-                            if (cameraError.isNotBlank()) Text(cameraError, color = Color.Red, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+                            Text("Rozilik mijozga tushuntirilgandan keyingina belgilanadi.", color = SecondaryText, fontSize = 12.sp, modifier = Modifier.padding(12.dp))
+                        }
+                        2 -> {
+                            Text("Mijoz ma’lumotlari", color = PrimaryText, fontSize = 23.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 18.dp))
+                            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = CardSurface)) {
+                                Column(Modifier.fillMaxWidth().padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Box(Modifier.size(142.dp).background(Color(0xFFE5F7EC), androidx.compose.foundation.shape.CircleShape).clickable {
+                                        if (ContextCompat.checkSelfPermission(context, android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) showCamera = true else cameraPermission.launch(android.Manifest.permission.CAMERA)
+                                    }, contentAlignment = Alignment.Center) {
+                                        if (photoData.isNotBlank()) {
+                                            val preview = remember(photoData) { try { val bytes = Base64.decode(photoData, Base64.DEFAULT); android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size) } catch (_: Exception) { null } }
+                                            if (preview != null) Image(preview.asImageBitmap(), contentDescription = "Mijoz surati", modifier = Modifier.fillMaxSize().clip(androidx.compose.foundation.shape.CircleShape), contentScale = ContentScale.Crop) else Text("👤", fontSize = 58.sp)
+                                        } else Text("👤", color = Green, fontSize = 66.sp)
+                                    }
+                                    Text(if (photoData.isBlank()) "Yuz rasmini olish uchun bosing" else "Surat olindi", color = Green, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(vertical = 12.dp))
+                                    OutlinedTextField(name, { name = it; problem = "" }, label = { Text("Mijoz F.I.Sh.") }, singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp))
+                                    Spacer(Modifier.height(10.dp))
+                                    OutlinedTextField(phone, { phone = it; problem = "" }, label = { Text("Telefon raqami") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp))
+                                    Spacer(Modifier.height(10.dp))
+                                    OutlinedTextField(address, { address = it }, label = { Text("Yashash manzili") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp))
+                                }
+                            }
+                        }
+                        3 -> {
+                            Text("Ma’lumotlarni tekshiring", color = PrimaryText, fontSize = 23.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 18.dp))
+                            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = CardSurface)) {
+                                Column(Modifier.padding(18.dp)) {
+                                    Text("PASPORT", color = Green, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    Text("$"+"{series}$passportNumber", color = PrimaryText, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                                    Text("Tug‘ilgan sana: $"+"birthDate", color = PrimaryText, modifier = Modifier.padding(top = 6.dp))
+                                    if (pinfl.isNotBlank()) Text("JSHSHIR: $"+"pinfl", color = PrimaryText, modifier = Modifier.padding(top = 6.dp))
+                                    Divider(Modifier.padding(vertical = 12.dp))
+                                    Text("MIJOZ", color = Green, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    Text(name, color = PrimaryText, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                                    Text(phone, color = PrimaryText, modifier = Modifier.padding(top = 6.dp))
+                                    Text(address.ifBlank { "Manzil kiritilmagan" }, color = SecondaryText, modifier = Modifier.padding(top = 6.dp))
+                                    Text(if (photoData.isNotBlank()) "✓ Yuz surati biriktirilgan" else "⚠ Yuz surati olinmagan", color = if (photoData.isNotBlank()) Green else Color(0xFFB7791F), modifier = Modifier.padding(top = 12.dp))
+                                    Text("✓ Oferta va shaxsiy ma’lumotlar roziligi tasdiqlangan", color = Green, modifier = Modifier.padding(top = 6.dp))
+                                }
+                            }
+                            Text("Saqlashdan oldin mijoz ma’lumotlarini yana bir marta tekshiring.", color = SecondaryText, fontSize = 12.sp, modifier = Modifier.padding(12.dp))
                         }
                     }
-                    Spacer(Modifier.height(14.dp))
-                    Button(
-                        onClick = {
-                            val dateOk = birthDate.isBlank() || Regex("^\\d{2}\\.\\d{2}\\.\\d{4}$").matches(birthDate)
-                            val normalizedSeries = normalizePassportSeries(passportSeries)
-                            val passportOk = (normalizedSeries.isBlank() && passportNumber.isBlank()) ||
-                                (normalizedSeries.matches(Regex("^[A-Z]{2}$")) && passportNumber.matches(Regex("^\\d{7}$")))
-                            val pinflOk = pinfl.isBlank() || pinfl.matches(Regex("^\\d{14}$"))
-                            val nameOk = name.trim().length >= 2
-                            val phoneOk = phone.filter(Char::isDigit).length >= 7
-                            if (nameOk && phoneOk && dateOk && passportOk && pinflOk && offerAccepted && personalDataConsent) {
-                                save(name.trim(), phone.trim(), address.trim(), birthDate, normalizedSeries, passportNumber, pinfl, photoData, offerAccepted, personalDataConsent)
-                            } else {
-                                cameraError = when {
-                                    !nameOk -> "F.I.Sh. kamida 2 ta belgidan iborat bo‘lsin."
-                                    !phoneOk -> "Telefon raqamini to‘liq kiriting."
-                                    !dateOk -> "Tug‘ilgan sana KK.OO.YYYY formatida bo‘lishi kerak."
-                                    !passportOk -> "Pasport seriyasi 2 ta harf, raqami 7 ta raqam bo‘lishi kerak."
-                                    !pinflOk -> "JSHSHIR aynan 14 ta raqamdan iborat bo‘lishi kerak."
-                                    !offerAccepted -> "Ommaviy oferta shartlariga rozilikni belgilang."
-                                    !personalDataConsent -> "Shaxsiy ma’lumotlarni qayta ishlashga rozilikni belgilang."
-                                    else -> "Ma’lumotlarni tekshiring."
-                                }
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth().height(54.dp),
-                        shape = RoundedCornerShape(15.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Green)
-                    ) { Text("✓   Saqlash", fontSize = 17.sp, fontWeight = FontWeight.Bold) }
-                    Spacer(Modifier.height(16.dp))
+                    if (problem.isNotBlank()) Text(problem, color = Color(0xFFD32F2F), fontSize = 13.sp, modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp))
+                    Spacer(Modifier.height(18.dp))
+                }
+                Row(Modifier.fillMaxWidth().background(CardSurface).padding(horizontal = 18.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (step > 0) OutlinedButton(onClick = { step--; problem = "" }, modifier = Modifier.weight(1f).height(54.dp), shape = RoundedCornerShape(15.dp)) { Text("Orqaga", fontSize = 15.sp) }
+                    Button(onClick = {
+                        problem = when (step) {
+                            0 -> when { !passportOk -> "Pasport seriyasi 2 ta harf va raqami 7 ta raqam bo‘lishi kerak."; !dateOk -> "Tug‘ilgan sanani KK.OO.YYYY formatida kiriting."; !pinflOk -> "JSHSHIR 14 ta raqam bo‘lishi kerak."; else -> "" }
+                            1 -> if (!offerAccepted || !personalDataConsent) "Davom etish uchun ikkala rozilikni ham belgilang." else ""
+                            2 -> when { !nameOk -> "Mijoz F.I.Sh. kamida 2 ta belgidan iborat bo‘lsin."; !phoneOk -> "Telefon raqamini to‘liq kiriting."; photoData.isBlank() -> "Davom etishdan oldin mijoz yuz rasmini oling."; else -> "" }
+                            else -> ""
+                        }
+                        if (problem.isBlank()) { if (step < 3) step++ else save(name.trim(), phone.trim(), address.trim(), birthDate, series, passportNumber, pinfl, photoData, offerAccepted, personalDataConsent) }
+                    }, modifier = Modifier.weight(1.4f).height(54.dp), shape = RoundedCornerShape(15.dp), colors = ButtonDefaults.buttonColors(containerColor = Green)) {
+                        Text(if (step == 3) "✓  Saqlash" else "Davom etish  →", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    }
                 }
             }
         }
     }
-
     if (showCamera) {
-        Dialog(
-            onDismissRequest = { showCamera = false },
-            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
-        ) {
-            CameraCaptureScreen(
-                onClose = { showCamera = false },
-                onCaptured = { bitmap ->
-                    val scaled = Bitmap.createScaledBitmap(bitmap, minOf(bitmap.width, 720), minOf(bitmap.height, 720), true)
-                    val output = ByteArrayOutputStream()
-                    scaled.compress(Bitmap.CompressFormat.JPEG, 78, output)
-                    photoData = Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
-                    cameraError = ""
-                    showCamera = false
-                }
-            )
+        Dialog(onDismissRequest = { showCamera = false }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+            CameraCaptureScreen(onClose = { showCamera = false }, onCaptured = { bitmap ->
+                val scaled = Bitmap.createScaledBitmap(bitmap, minOf(bitmap.width, 720), minOf(bitmap.height, 720), true)
+                val output = ByteArrayOutputStream()
+                scaled.compress(Bitmap.CompressFormat.JPEG, 78, output)
+                photoData = Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
+                problem = ""
+                showCamera = false
+                if (scaled !== bitmap) scaled.recycle()
+                bitmap.recycle()
+            })
         }
     }
 }
