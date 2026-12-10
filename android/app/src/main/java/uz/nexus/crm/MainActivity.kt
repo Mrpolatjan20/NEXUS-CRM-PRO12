@@ -88,7 +88,7 @@ private val LightGreen: Color get() = if (darkMode.value) Color(0xFF101827) else
 private val CardSurface: Color get() = if (darkMode.value) Color(0xFF1B2638) else Color.White
 private val PrimaryText: Color get() = if (darkMode.value) Color(0xFFE8EEF8) else Color(0xFF10264D)
 private val SecondaryText: Color get() = if (darkMode.value) Color(0xFFB7C3D5) else Color(0xFF657594)
-private const val API_URL = "https://nexus-crm-backend-g8or.onrender.com"
+private const val API_URL = "https://mrpolatjan-crm-api.onrender.com"
 
 class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
