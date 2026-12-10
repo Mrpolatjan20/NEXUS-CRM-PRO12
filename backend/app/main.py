@@ -40,6 +40,9 @@ with engine.begin() as connection:
     stock_outs_columns = {column["name"] for column in inspect(engine).get_columns("stock_outs")}
     if "signature_data" not in stock_outs_columns:
         connection.execute(text("ALTER TABLE stock_outs ADD COLUMN signature_data TEXT"))
+    finance_columns = {column["name"] for column in inspect(engine).get_columns("finance_applications")}
+    if "income_type" not in finance_columns:
+        connection.execute(text("ALTER TABLE finance_applications ADD COLUMN income_type VARCHAR(30) NOT NULL DEFAULT 'informal'"))
     invoices_columns = {column["name"] for column in inspect(engine).get_columns("invoices")}
     if "signature_data" not in invoices_columns:
         connection.execute(text("ALTER TABLE invoices ADD COLUMN signature_data TEXT"))
@@ -674,6 +677,8 @@ def finance_application_payload(db, application):
         "customer_id": application.customer_id,
         "customer_name": customer.full_name if customer else "",
         "term_months": application.term_months,
+        "income_type": application.income_type,
+        "credit_limit": {"informal": 4000000, "budget": 25000000, "formal": 15000000, "pensioner": 10000000}.get(application.income_type, 4000000),
         "markup_percent": application.markup_percent,
         "extra_percent": application.extra_percent,
         "base_amount": application.base_amount,
@@ -695,9 +700,20 @@ def create_finance_application(data: schemas.FinanceApplicationCreate, db: Sessi
         raise HTTPException(status_code=404, detail="Mijoz topilmadi")
 
     base_amount = round(sum(float(p.unit_price) * p.quantity for p in data.products))
-    # 50% ustama + qo'shimcha 5% = boshlang'ich narxning 1.575 baravari
-    total_amount = round(base_amount * 1.575)
-    if base_amount <= 0 or total_amount <= 0:
+    credit_limits = {"informal": 4_000_000, "budget": 25_000_000, "formal": 15_000_000, "pensioner": 10_000_000}
+    credit_limit = credit_limits[data.income_type]
+    if data.term_months == 3:
+        markup_percent = 26.0
+    elif data.term_months == 6:
+        markup_percent = 35.0
+    elif data.term_months == 12:
+        markup_percent = 50.0 if data.income_type == "informal" else 42.0
+    else:
+        raise HTTPException(status_code=400, detail="Hozircha faqat 3, 6 yoki 12 oylik muddat mavjud")
+    if base_amount <= 0 or base_amount > credit_limit:
+        raise HTTPException(status_code=400, detail=f"Mijoz limiti: {credit_limit:,} so'm. Tovar summasini tekshiring")
+    total_amount = round(base_amount * (1 + markup_percent / 100))
+    if total_amount <= 0:
         raise HTTPException(status_code=400, detail="Tovar summasini tekshiring")
 
     today = datetime.now(timezone.utc).date()
@@ -709,8 +725,9 @@ def create_finance_application(data: schemas.FinanceApplicationCreate, db: Sessi
     app_row = models.FinanceApplication(
         customer_id=customer.id,
         term_months=data.term_months,
-        markup_percent=50.0,
-        extra_percent=5.0,
+        income_type=data.income_type,
+        markup_percent=markup_percent,
+        extra_percent=0.0,
         base_amount=base_amount,
         total_amount=total_amount,
         monthly_payment=round(total_amount / data.term_months, 2),
@@ -755,7 +772,7 @@ def create_finance_application(data: schemas.FinanceApplicationCreate, db: Sessi
             status="unpaid",
         ))
 
-    add_audit(db, user.id, "finance_application_created", f"Ariza ID: {app_row.id}; mijoz: {customer.full_name}; jami: {total_amount}; muddat: {data.term_months} oy")
+    add_audit(db, user.id, "finance_application_created", f"Ariza ID: {app_row.id}; mijoz: {customer.full_name}; daromad turi: {data.income_type}; limit: {credit_limit}; ustama: {markup_percent}%; jami: {total_amount}; muddat: {data.term_months} oy")
     db.commit()
     db.refresh(app_row)
     return finance_application_payload(db, app_row)
