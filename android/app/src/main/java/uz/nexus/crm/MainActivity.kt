@@ -1179,16 +1179,15 @@ fun ApiPage(session: Session, page: String, back: () -> Unit, selectedContractCo
             }
         } else {
             when (page) {
-                "customers", "workflow" -> {
+                "customers" -> {
                     ActionButton("＋ Yangi mijoz") { dialog = true }
-                    CustomerRows(raw) { _ ->
-                        // Shartnoma mijoz anketasi va moliyalashtirish bosqichlari orqali yaratiladi.
-                        onStartWorkflow()
-                    }
+                    CustomerSearchRows(session)
                 }
-                "search" -> {
-                    CustomerSearchRows(raw)
+                "workflow" -> {
+                    ActionButton("＋ Yangi mijoz") { dialog = true }
+                    CustomerSearchRows(session)
                 }
+                "search" -> CustomerSearchRows(session)
                 "contracts" -> {
                     ActionButton("＋ Yangi mijoz va shartnoma") { onStartWorkflow() }
                     ContractRows(raw, session, { refresh++ }, onOpenStock)
@@ -1219,6 +1218,7 @@ fun ApiPage(session: Session, page: String, back: () -> Unit, selectedContractCo
     if (dialog) {
         when (page) {
             "customers", "workflow" -> CustomerForm(
+                sessionToken = session.token,
                 close = { dialog = false },
                 save = { name, phone, address, birthDate, passportSeries, passportNumber, pinfl, photoData, incomeType, offerAccepted, personalDataConsent ->
                     scope.launch {
@@ -1655,42 +1655,59 @@ fun BusinessRecordForm(kind: String, close: () -> Unit, save: (Int, Int, String,
 }
 
 @Composable
-fun CustomerSearchRows(raw: String) {
+fun CustomerSearchRows(session: Session) {
     var query by remember { mutableStateOf("") }
-    val customers = remember(raw) {
-        try { JSONArray(raw) } catch (_: Exception) { JSONArray() }
-    }
+    var results by remember { mutableStateOf(JSONArray()) }
+    var searched by remember { mutableStateOf(false) }
+    var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize()) {
+        Text("Mijozni telefon raqami orqali qidiring", color = PrimaryText, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+        Spacer(Modifier.height(8.dp))
         OutlinedTextField(
             value = query,
-            onValueChange = { query = it },
-            label = { Text("Mijozni qidiring") },
-            placeholder = { Text("F.I.Sh., telefon yoki pasport") },
-            modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+            onValueChange = { query = it; error = "" },
+            label = { Text("Telefon raqami") },
+            placeholder = { Text("+998 90 123 45 67") },
+            modifier = Modifier.fillMaxWidth(),
             singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
             shape = RoundedCornerShape(14.dp)
         )
-        val matches = (0 until customers.length()).map { customers.getJSONObject(it) }.filter { item ->
-            val text = listOf(item.optString("full_name"), item.optString("phone"), item.optString("passport_number"), item.optString("pinfl"))
-                .joinToString(" ").lowercase()
-            text.contains(query.trim().lowercase())
-        }
-        if (matches.isEmpty()) {
-            MessageCard(if (query.isBlank()) "Hozircha mijozlar yo‘q." else "Mos mijoz topilmadi.")
-        } else {
-            LazyColumn {
-                items(matches) { item ->
-                    Card(
-                        Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                        colors = CardDefaults.cardColors(containerColor = CardSurface),
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-                        Column(Modifier.padding(14.dp)) {
-                            Text(item.optString("full_name"), color = Green, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                            Text(item.optString("phone"), color = Color.DarkGray, fontSize = 13.sp)
-                            val passport = item.optString("passport_number")
-                            if (passport.isNotBlank() && passport != "null") Text("Pasport: $passport", color = Color.Gray, fontSize = 12.sp)
-                        }
+        Button(
+            onClick = {
+                val digits = query.filter(Char::isDigit)
+                if (digits.length < 7) error = "Telefon raqamini to‘liqroq kiriting."
+                else {
+                    loading = true
+                    error = ""
+                    scope.launch {
+                        try {
+                            val encoded = java.net.URLEncoder.encode(query.trim(), "UTF-8")
+                            results = JSONArray(api("GET", "/customers?phone=" + encoded, session.token))
+                            searched = true
+                        } catch (e: Exception) { error = e.message ?: "Qidiruvda xatolik" }
+                        finally { loading = false }
+                    }
+                }
+            },
+            enabled = !loading,
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Green)
+        ) { Text(if (loading) "Qidirilmoqda…" else "MIJOZNI TOPISH") }
+        if (error.isNotBlank()) Text(error, color = Color.Red, modifier = Modifier.padding(8.dp))
+        if (searched && !loading && results.length() == 0) MessageCard("Bu telefon raqami bilan mijoz topilmadi. Yangi mijoz qo‘shishingiz mumkin.")
+        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items((0 until results.length()).toList()) { i ->
+                val item = results.getJSONObject(i)
+                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = CardSurface), shape = RoundedCornerShape(14.dp)) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(item.text("full_name"), color = Green, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                        Text("Telefon: " + item.text("phone"))
+                        Text("Manzil: " + item.text("address"))
+                        Text("Pasport: " + item.text("passport_number"))
+                        Text("Mijoz ID: #" + item.optInt("id"), color = SecondaryText, fontSize = 12.sp)
                     }
                 }
             }
@@ -2173,7 +2190,7 @@ fun ReportTile(label: String, value: Int) {
 }
 
 @Composable
-fun CustomerForm(close: () -> Unit, save: (String, String, String, String, String, String, String, String, String, Boolean, Boolean) -> Unit) {
+fun CustomerForm(sessionToken: String, close: () -> Unit, save: (String, String, String, String, String, String, String, String, String, Boolean, Boolean) -> Unit) {
     var step by remember { mutableIntStateOf(0) }
     var name by remember { mutableStateOf("") }
     var offerAccepted by remember { mutableStateOf(false) }
@@ -2187,6 +2204,7 @@ fun CustomerForm(close: () -> Unit, save: (String, String, String, String, Strin
     var photoData by remember { mutableStateOf("") }
     var incomeType by remember { mutableStateOf("") }
     var problem by remember { mutableStateOf("") }
+    var phoneLookupMessage by remember { mutableStateOf("") }
     var showCamera by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -2199,6 +2217,31 @@ fun CustomerForm(close: () -> Unit, save: (String, String, String, String, Strin
     val pinflOk = pinfl.isBlank() || pinfl.matches(Regex("^\\d{14}$"))
     val nameOk = name.trim().length >= 2
     val phoneOk = phone.filter(Char::isDigit).length >= 7
+
+    LaunchedEffect(phone) {
+        val digits = phone.filter(Char::isDigit)
+        if (digits.length >= 9) {
+            kotlinx.coroutines.delay(650)
+            try {
+                val encoded = java.net.URLEncoder.encode(phone.trim(), "UTF-8")
+                val found = JSONArray(api("GET", "/customers?phone=" + encoded, sessionToken))
+                if (found.length() > 0) {
+                    val saved = found.getJSONObject(0)
+                    name = saved.text("full_name")
+                    address = saved.text("address")
+                    passportSeries = saved.text("passport_number").take(2)
+                    passportNumber = saved.text("passport_number").drop(2)
+                    birthDate = saved.text("birth_date").takeIf { it.length == 10 }?.let { it.substring(8,10)+"."+it.substring(5,7)+"."+it.substring(0,4) } ?: ""
+                    pinfl = saved.text("pinfl")
+                    incomeType = saved.text("income_type")
+                    photoData = saved.text("photo_data")
+                    phoneLookupMessage = "Avval ro‘yxatdan o‘tgan mijoz topildi. Ma’lumotlari avtomatik yuklandi."
+                } else {
+                    phoneLookupMessage = "Yangi telefon raqami. Mijoz ma’lumotlarini kiriting."
+                }
+            } catch (_: Exception) { phoneLookupMessage = "" }
+        } else phoneLookupMessage = ""
+    }
 
     Dialog(onDismissRequest = close, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize(), color = Color(0xFFF4F3FA)) {
@@ -2273,7 +2316,8 @@ fun CustomerForm(close: () -> Unit, save: (String, String, String, String, Strin
                                     Text(if (photoData.isBlank()) "Yuz rasmini olish uchun bosing" else "Surat olindi", color = Green, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(vertical = 12.dp))
                                     OutlinedTextField(name, { name = it; problem = "" }, label = { Text("Mijoz F.I.Sh.") }, singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp))
                                     Spacer(Modifier.height(10.dp))
-                                    OutlinedTextField(phone, { phone = it; problem = "" }, label = { Text("Telefon raqami") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp))
+                                    OutlinedTextField(phone, { phone = it; problem = ""; phoneLookupMessage = "" }, label = { Text("Telefon raqami") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp))
+                                    if (phoneLookupMessage.isNotBlank()) Text(phoneLookupMessage, color = Green, fontSize = 12.sp)
                                     Spacer(Modifier.height(10.dp))
                                     OutlinedTextField(address, { address = it }, label = { Text("Yashash manzili") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp))
                                     Text("MIJOZ DAROMAD TOIFASI", color = Green, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp))
