@@ -494,9 +494,23 @@ fun MainDashboard(session: Session, logout: () -> Unit) {
             ) {
                 Text("☰", color = Color(0xFF111111), fontSize = 27.sp, modifier = Modifier.clickable { scope.launch { drawerState.open() } }.padding(7.dp))
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    Text("Mrpolatjan CRM", color = Color(0xFF08A843), fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+                    val sectionTitle = when (page) {
+                        "contracts" -> "Shartnomalar"
+                        "stock" -> "Chiqim tovarlar"
+                        "invoices" -> "Fakturalar"
+                        "customers" -> "Mijozlar"
+                        "search" -> "Mijoz qidirish"
+                        "workflow" -> "So‘rovnoma"
+                        "home" -> "Collaborator"
+                        else -> "Mrpolatjan CRM"
+                    }
+                    Text(sectionTitle, color = if (page == "home") Color(0xFF08A843) else Color(0xFF111111), fontSize = 21.sp, fontWeight = FontWeight.Bold)
                 }
-                Text("⌕", color = Color(0xFF111111), fontSize = 32.sp, modifier = Modifier.clickable { page = "search" }.padding(horizontal = 7.dp))
+                Text(
+                    if (page in listOf("contracts", "stock", "invoices")) "▽" else "⌕",
+                    color = Color(0xFF111111), fontSize = 27.sp,
+                    modifier = Modifier.clickable { if (page !in listOf("contracts", "stock", "invoices")) page = "search" }.padding(horizontal = 7.dp)
+                )
             }
 
             Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -1088,10 +1102,14 @@ fun ApiPage(session: Session, page: String, back: () -> Unit, selectedContractCo
     }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
-        Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("‹ Orqaga", color = Green, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { back() }.padding(8.dp))
-            Text(title, Modifier.weight(1f), color = Green, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            Text("↻", color = Green, fontSize = 24.sp, modifier = Modifier.clickable { refresh++ }.padding(8.dp))
+        if (page !in listOf("contracts", "stock", "invoices")) {
+            Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("‹ Orqaga", color = Green, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { back() }.padding(8.dp))
+                Text(title, Modifier.weight(1f), color = Green, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text("↻", color = Green, fontSize = 24.sp, modifier = Modifier.clickable { refresh++ }.padding(8.dp))
+            }
+        } else {
+            Spacer(Modifier.height(8.dp))
         }
 
         if (page == "employees" && session.role != "admin") {
@@ -1283,8 +1301,14 @@ fun ContractRows(raw: String, session: Session, changed: () -> Unit, onOpenStock
             val o = arr.getJSONObject(i)
             val id = o.optInt("id")
             val status = o.text("status")
-            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = CardSurface), shape = RoundedCornerShape(14.dp)) {
-                Column(Modifier.padding(14.dp)) {
+            Card(
+                Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                shape = RoundedCornerShape(24.dp),
+                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE3E7E5)),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+            ) {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     Text("Mijozning F.I.O si:", color = Color.Gray, fontSize = 12.sp)
                     Text(o.text("customer_name"), color = Green, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(5.dp))
@@ -1405,8 +1429,14 @@ fun InvoiceRows(raw: String, session: Session, changed: () -> Unit) {
         if(arr.length()==0) item { MessageCard("Hozircha fakturalar yo‘q.") }
         items((0 until arr.length()).toList()) { i ->
             val o=arr.getJSONObject(i); val id=o.optInt("id"); val status=o.text("status")
-            Card(Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=CardSurface),shape=RoundedCornerShape(14.dp)) {
-                Column(Modifier.padding(14.dp)) {
+            Card(
+                Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                shape = RoundedCornerShape(24.dp),
+                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE3E7E5)),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+            ) {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     Text("Ta’minotchi:",color=SecondaryText,fontSize=12.sp)
                     Text(o.text("supplier"),color=Green,fontWeight=FontWeight.Bold)
                     Text("Summa: " + String.format("%,.0f",o.optDouble("amount")) + " UZS")
