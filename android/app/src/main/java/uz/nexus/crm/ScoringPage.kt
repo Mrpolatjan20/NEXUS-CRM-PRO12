@@ -1,6 +1,7 @@
 package uz.nexus.crm
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -58,7 +59,7 @@ fun ScoringPage(back: () -> Unit) {
 
     Column(Modifier.fillMaxSize().background(pale).verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("‹ Orqaga", color = darkGreen, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 4.dp))
+        Text("‹ Orqaga", color = darkGreen, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { back() }.padding(vertical = 4.dp))
         Text("Avtomatik skoring", color = darkGreen, fontSize = 25.sp, fontWeight = FontWeight.Bold)
         Text("Mijoz ma’lumotlari asosida dastlabki baholash", color = Color.DarkGray, fontSize = 13.sp)
 
