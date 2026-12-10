@@ -1493,6 +1493,7 @@ fun ContractRows(raw: String, session: Session, changed: () -> Unit, onOpenStock
     val arr = remember(raw) { JSONArray(raw) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var expandedId by remember { mutableIntStateOf(-1) }
     var signingId by remember { mutableIntStateOf(0) }
     var showSignatureDialog by remember { mutableStateOf(false) }
     var signingStatus by remember { mutableStateOf("approved") }
@@ -1502,8 +1503,10 @@ fun ContractRows(raw: String, session: Session, changed: () -> Unit, onOpenStock
             val o = arr.getJSONObject(i)
             val id = o.optInt("id")
             val status = o.text("status")
+            val expanded = expandedId == id
+            val products = o.optJSONArray("products") ?: JSONArray()
             Card(
-                Modifier.fillMaxWidth(),
+                Modifier.fillMaxWidth().clickable { expandedId = if (expanded) -1 else id },
                 colors = CardDefaults.cardColors(containerColor = Color.White),
                 shape = RoundedCornerShape(24.dp),
                 border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE3E7E5)),
@@ -1515,6 +1518,19 @@ fun ContractRows(raw: String, session: Session, changed: () -> Unit, onOpenStock
                     Spacer(Modifier.height(5.dp))
                     Text("Shartnoma kodi: " + o.text("contract_code") + "  •  ID: #" + o.optInt("id"))
                     Text("Sanasi: " + o.text("created_at").take(10))
+                    Text("Umumiy summa: " + String.format("%,.0f", o.optDouble("total_amount", o.optDouble("amount"))) + " so‘m")
+                    Text(if (expanded) "Tafsilotlarni yopish ▲" else "Kim olgan, nima olgan va narxini ko‘rish ▼", color = Green, fontSize = 12.sp)
+                    if (expanded) {
+                        HorizontalDivider()
+                        Text("Mijoz: " + o.text("customer_name"), fontWeight = FontWeight.SemiBold)
+                        Text("Ta’minotchi: " + o.text("supplier"))
+                        Text("TOVARLAR", color = Green, fontWeight = FontWeight.Bold)
+                        for (j in 0 until products.length()) {
+                            val p = products.optJSONObject(j) ?: continue
+                            Text("• " + p.optString("name") + " × " + p.optInt("quantity", 1))
+                            Text("Tannarxi: " + String.format("%,.0f", p.optDouble("unit_price")) + " so‘m | Jami: " + String.format("%,.0f", p.optDouble("line_total")) + " so‘m", color = SecondaryText, fontSize = 12.sp)
+                        }
+                    }
                     Text("Status: " + when(status) { "approved" -> "Shartnoma tasdiqlangan"; "rejected" -> "Rad etilgan"; else -> "Tasdiqlash kutilmoqda" }, color = if(status=="approved") Green else Color(0xFF9A6700), fontWeight = FontWeight.SemiBold)
                     val financeId = o.optInt("finance_application_id")
                     val financeStatus = o.optString("finance_status", "")
@@ -1570,6 +1586,7 @@ fun StockRows(raw: String, session: Session, changed: () -> Unit, onOpenInvoice:
     val arr = remember(raw) { JSONArray(raw) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var expandedId by remember { mutableIntStateOf(-1) }
     var signingId by remember { mutableIntStateOf(0) }
     var showSignatureDialog by remember { mutableStateOf(false) }
     var signingStatus by remember { mutableStateOf("approved") }
@@ -1577,12 +1594,24 @@ fun StockRows(raw: String, session: Session, changed: () -> Unit, onOpenInvoice:
         if(arr.length()==0) item { MessageCard("Hozircha chiqim tovarlar yo‘q.") }
         items((0 until arr.length()).toList()) { i ->
             val o=arr.getJSONObject(i); val id=o.optInt("id"); val status=o.text("status")
-            Card(Modifier.fillMaxWidth(), colors=CardDefaults.cardColors(containerColor=CardSurface), shape=RoundedCornerShape(14.dp)) {
+            val expanded=expandedId==id
+            val products=o.optJSONArray("products") ?: JSONArray()
+            Card(Modifier.fillMaxWidth().clickable { expandedId=if(expanded)-1 else id }, colors=CardDefaults.cardColors(containerColor=CardSurface), shape=RoundedCornerShape(14.dp)) {
                 Column(Modifier.padding(14.dp)) {
                     Text("Mijozning F.I.O si:", color=SecondaryText, fontSize=12.sp)
                     Text(o.text("customer_name"), color=Green, fontWeight=FontWeight.Bold)
                     Text("Shartnoma kodi: " + o.text("contract_code"))
-                    Text("Summa: " + String.format("%,.0f",o.optDouble("amount")) + " UZS")
+                    Text("Umumiy summa: " + String.format("%,.0f",o.optDouble("amount")) + " so‘m", fontWeight=FontWeight.Bold)
+                    Text(if(expanded) "Tafsilotlarni yopish ▲" else "Summani bosib tovar nomi va tannarxini ko‘rish ▼", color=Green, fontSize=12.sp)
+                    if(expanded) {
+                        HorizontalDivider()
+                        Text("Ta’minotchi: " + o.optString("supplier"))
+                        for(j in 0 until products.length()) {
+                            val p=products.optJSONObject(j) ?: continue
+                            Text("• " + p.optString("name") + " × " + p.optInt("quantity",1), fontWeight=FontWeight.SemiBold)
+                            Text("Tannarxi: " + String.format("%,.0f",p.optDouble("unit_price")) + " so‘m × " + p.optInt("quantity",1) + " = " + String.format("%,.0f",p.optDouble("line_total")) + " so‘m", color=SecondaryText, fontSize=12.sp)
+                        }
+                    }
                     Text("Status: " + if(status=="approved") "Tasdiqlangan" else if(status=="rejected") "Rad etilgan" else "Tasdiqlash kutilmoqda", color=if(status=="approved") Green else Color(0xFF9A6700), fontWeight=FontWeight.SemiBold)
                     if(status=="pending" && (session.role=="manager" || session.role=="admin")) {
                         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -1624,6 +1653,7 @@ fun InvoiceRows(raw: String, session: Session, changed: () -> Unit) {
     val arr=remember(raw){JSONArray(raw)}
     val context = LocalContext.current
     val scope=rememberCoroutineScope()
+    var expandedId by remember { mutableIntStateOf(-1) }
     var signingId by remember { mutableIntStateOf(0) }
     var showSignatureDialog by remember { mutableStateOf(false) }
     var signingStatus by remember { mutableStateOf("approved") }
@@ -1631,8 +1661,10 @@ fun InvoiceRows(raw: String, session: Session, changed: () -> Unit) {
         if(arr.length()==0) item { MessageCard("Hozircha fakturalar yo‘q.") }
         items((0 until arr.length()).toList()) { i ->
             val o=arr.getJSONObject(i); val id=o.optInt("id"); val status=o.text("status")
+            val expanded=expandedId==id
+            val products=o.optJSONArray("products") ?: JSONArray()
             Card(
-                Modifier.fillMaxWidth(),
+                Modifier.fillMaxWidth().clickable { expandedId=if(expanded)-1 else id },
                 colors = CardDefaults.cardColors(containerColor = Color.White),
                 shape = RoundedCornerShape(24.dp),
                 border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE3E7E5)),
@@ -1643,6 +1675,17 @@ fun InvoiceRows(raw: String, session: Session, changed: () -> Unit) {
                     Text(o.text("supplier"),color=Green,fontWeight=FontWeight.Bold)
                     Text("Summa: " + String.format("%,.0f",o.optDouble("amount")) + " UZS")
                     Text("Shartnoma kodi: " + o.text("contract_code"))
+                    Text(if(expanded) "Faktura tafsilotlarini yopish ▲" else "Ta’minotchi va tovar tafsilotlarini ko‘rish ▼", color=Green, fontSize=12.sp)
+                    if(expanded) {
+                        HorizontalDivider()
+                        Text("Mijoz: " + o.optString("customer_name"))
+                        Text("Ta’minotchi: " + o.text("supplier"))
+                        for(j in 0 until products.length()) {
+                            val p=products.optJSONObject(j) ?: continue
+                            Text("• " + p.optString("name") + " × " + p.optInt("quantity",1), fontWeight=FontWeight.SemiBold)
+                            Text("Tannarxi: " + String.format("%,.0f",p.optDouble("unit_price")) + " so‘m | Jami: " + String.format("%,.0f",p.optDouble("line_total")) + " so‘m", color=SecondaryText, fontSize=12.sp)
+                        }
+                    }
                     Text("Status: " + if(status=="approved") "Faktura tasdiqlandi" else if(status=="rejected") "Rad etildi" else "Tasdiqlash kutilmoqda",color=if(status=="approved") Green else Color(0xFF9A6700),fontWeight=FontWeight.SemiBold)
                     if(status=="pending" && (session.role=="manager" || session.role=="admin")) {
                         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
