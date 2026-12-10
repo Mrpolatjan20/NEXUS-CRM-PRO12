@@ -193,7 +193,7 @@ fun NexusApp() {
         Box(Modifier.fillMaxSize().background(Green), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("Mrpolatjan CRM", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-                Box(Modifier.height(20.dp))
+                Spacer(Modifier.height(20.dp))
                 CircularProgressIndicator(color = Color.White)
             }
         }
@@ -248,20 +248,21 @@ fun LoginScreen(onLogin: (Session) -> Unit) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
                     Box(Modifier.size(76.dp).background(Green, RoundedCornerShape(22.dp)), contentAlignment = Alignment.Center) {
                         Text("M", color = Color.White, fontSize = 48.sp, fontWeight = FontWeight.Black)
-                    }                    Box(Modifier.width(12.dp))
+                    }
+                    Spacer(Modifier.width(12.dp))
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text("Mrpolatjan", color = PrimaryText, fontSize = 31.sp, fontWeight = FontWeight.ExtraBold)
                         Text("CRM", color = Green, fontSize = 19.sp, fontWeight = FontWeight.Bold)
                         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.height(20.dp)) {
                             listOf(8, 12, 16, 20).forEach { h ->
-                                Box(Modifier.width(7.dp).height(h.dp).background(Green, RoundedCornerShape(3.dp)))
+                                Spacer(Modifier.width(7.dp).height(h.dp).background(Green, RoundedCornerShape(3.dp)))
                             }
                         }
                     }
                 }
-                Box(Modifier.height(10.dp))
+                Spacer(Modifier.height(10.dp))
                 Text("CRM – Boshqaruv tizimi", color = SecondaryText, fontSize = 15.sp)
-                Box(Modifier.height(28.dp))
+                Spacer(Modifier.height(28.dp))
 
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -272,7 +273,7 @@ fun LoginScreen(onLogin: (Session) -> Unit) {
                     Column(Modifier.fillMaxWidth().padding(20.dp)) {
                         Text("Tizimga kirish", color = PrimaryText, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                         Text("Login-parol yoki yuz orqali kiring", color = SecondaryText, fontSize = 12.sp)
-                        Box(Modifier.height(20.dp))
+                        Spacer(Modifier.height(20.dp))
                         OutlinedTextField(
                             value = username,
                             onValueChange = { username = it; error = "" },
@@ -281,7 +282,7 @@ fun LoginScreen(onLogin: (Session) -> Unit) {
                             singleLine = true,
                             shape = RoundedCornerShape(14.dp)
                         )
-                        Box(Modifier.height(12.dp))
+                        Spacer(Modifier.height(12.dp))
                         OutlinedTextField(
                             value = password,
                             onValueChange = { password = it; error = "" },
@@ -352,9 +353,9 @@ fun LoginScreen(onLogin: (Session) -> Unit) {
                         }
                     }
                 }
-                Box(Modifier.height(22.dp))
+                Spacer(Modifier.height(22.dp))
                 Text("Xavfsiz. Tez. Ishonchli.", color = Green, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                Box(Modifier.height(8.dp))
+                Spacer(Modifier.height(8.dp))
                 Text("© 2026 Mrpolatjan CRM", color = SecondaryText, fontSize = 11.sp)
             }
         }
@@ -667,7 +668,7 @@ fun UpdatePage(back: () -> Unit) {
                 if (checking) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator(Modifier.size(22.dp), color = Green)
-                        Box(Modifier.width(10.dp))
+                        Spacer(Modifier.width(10.dp))
                         Text("Yangilanish tekshirilmoqda…")
                     }
                 } else if (latestVersion.isNotBlank() && downloadUrl.isNotBlank()) {
@@ -718,7 +719,7 @@ fun HomePage(open: (String) -> Unit) {
     Column(Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState())) {
         Text("Bosh sahifa", color = Green, fontSize = 23.sp, fontWeight = FontWeight.Bold)
         Text("Mijoz va savdo jarayonlarini boshqarish", color = Color.Gray)
-        Box(Modifier.height(18.dp))
+        Spacer(Modifier.height(18.dp))
         menu.forEach { item ->
             Card(
                 Modifier.fillMaxWidth().padding(bottom = 10.dp).clickable { open(item.first) },
@@ -737,7 +738,7 @@ fun HomePage(open: (String) -> Unit) {
                         },
                         fontSize = 25.sp
                     )
-                    Box(Modifier.width(14.dp))
+                    Spacer(Modifier.width(14.dp))
                     Text(item.second, Modifier.weight(1f), color = Green, fontWeight = FontWeight.Bold, fontSize = 17.sp)
                     Text("›", color = Green, fontSize = 26.sp)
                 }
@@ -794,7 +795,7 @@ fun SorovnomaPage(session: Session, back: () -> Unit) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("‹ Orqaga", color = Green, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { back() }.padding(8.dp))
             Text("So‘rovnoma", color = Green, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-            Box(Modifier.weight(1f))
+            Spacer(Modifier.weight(1f))
             Text("↻", color = Green, fontSize = 22.sp, modifier = Modifier.clickable { refresh++ }.padding(8.dp))
         }
         Text("Mijoz → Shartnoma → Chiqim → Faktura — hammasi bitta oynada.", color = SecondaryText, fontSize = 12.sp)
@@ -911,7 +912,7 @@ fun SorovnomaPage(session: Session, back: () -> Unit) {
         }
         if (message.isNotBlank()) MessageCard(message)
         OutlinedButton(onClick = { refresh++ }, modifier = Modifier.fillMaxWidth()) { Text("TASDIQLASH HOLATLARINI YANGILASH") }
-        Box(Modifier.height(18.dp))
+        Spacer(Modifier.height(18.dp))
     }
 }
 
@@ -1156,7 +1157,7 @@ fun ContractRows(raw: String, session: Session, changed: () -> Unit, onOpenStock
                 Column(Modifier.padding(14.dp)) {
                     Text("Mijozning F.I.O si:", color = Color.Gray, fontSize = 12.sp)
                     Text(o.text("customer_name"), color = Green, fontWeight = FontWeight.Bold)
-                    Box(Modifier.height(5.dp))
+                    Spacer(Modifier.height(5.dp))
                     Text("Shartnoma kodi: " + o.text("contract_code") + "  •  ID: #" + o.optInt("id"))
                     Text("Sanasi: " + o.text("created_at").take(10))
                     Text("Status: " + when(status) { "approved" -> "Shartnoma tasdiqlangan"; "rejected" -> "Rad etilgan"; else -> "Tasdiqlash kutilmoqda" }, color = if(status=="approved") Green else Color(0xFF9A6700), fontWeight = FontWeight.SemiBold)
@@ -1167,7 +1168,7 @@ fun ContractRows(raw: String, session: Session, changed: () -> Unit, onOpenStock
                         }
                     }
                     if (status == "approved") {
-                        Box(Modifier.height(8.dp))
+                        Spacer(Modifier.height(8.dp))
                         Button(
                             onClick = { onOpenStock(o.text("contract_code")) },
                             modifier = Modifier.fillMaxWidth(),
@@ -1227,7 +1228,7 @@ fun StockRows(raw: String, session: Session, changed: () -> Unit, onOpenInvoice:
                         }
                     }
                     if (status == "approved") {
-                        Box(Modifier.height(8.dp))
+                        Spacer(Modifier.height(8.dp))
                         Button(
                             onClick = { onOpenInvoice(o.text("contract_code"), o.optDouble("amount").toLong().toString()) },
                             modifier = Modifier.fillMaxWidth(),
@@ -1505,7 +1506,7 @@ fun CustomerRows(raw: String, onCreateContract: (Int) -> Unit = {}) {
                     } else {
                         Box(Modifier.size(64.dp), contentAlignment = Alignment.Center) { Text("👤", fontSize = 28.sp) }
                     }
-                    Box(Modifier.width(12.dp))
+                    Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text("#" + o.optInt("id") + "  " + o.text("full_name"), color = Green, fontWeight = FontWeight.Bold)
                         Text("Telefon: " + o.text("phone"))
@@ -1513,7 +1514,7 @@ fun CustomerRows(raw: String, onCreateContract: (Int) -> Unit = {}) {
                         Text("Pasport: " + o.text("passport_number"))
                         Text("JSHSHIR: " + o.text("pinfl"))
                         Text("Manzil: " + o.text("address"))
-                        Box(Modifier.height(8.dp))
+                        Spacer(Modifier.height(8.dp))
                         Button(
                             onClick = { onCreateContract(o.optInt("id")) },
                             colors = ButtonDefaults.buttonColors(containerColor = Green),
@@ -1550,7 +1551,7 @@ fun FinanceApplicationForm(close: () -> Unit, save: (JSONObject) -> Unit) {
             Column(Modifier.fillMaxSize()) {
                 Row(Modifier.fillMaxWidth().background(CardSurface).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("‹", color = Green, fontSize = 30.sp, modifier = Modifier.clickable { close() })
-                    Box(Modifier.width(12.dp))
+                    Spacer(Modifier.width(12.dp))
                     Column {
                         Text("Yangi ariza", color = Green, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                         Text("50% ustama + qo‘shimcha 5%", color = Color.Gray, fontSize = 12.sp)
@@ -1788,7 +1789,7 @@ fun EmployeeRows(raw: String, session: Session, changed: () -> Unit) {
                     Text("Xodim ID: #$id", color = Color.Gray, fontSize = 12.sp)
                     OutlinedTextField(name, { name = it }, label = { Text("F.I.Sh.") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(login, { login = it }, label = { Text("Login") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    Box(Modifier.height(8.dp))
+                    Spacer(Modifier.height(8.dp))
                     Text("Lavozim", fontWeight = FontWeight.SemiBold)
                     listOf("operator", "manager", "admin").forEach { item ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1926,7 +1927,7 @@ fun CustomerForm(close: () -> Unit, save: (String, String, String, String, Strin
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text("‹", color = Green, fontSize = 32.sp, modifier = Modifier.clickable { close() })
-                    Box(Modifier.width(14.dp))
+                    Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
                         Text("Mijoz qo‘shish", color = Color(0xFF10264D), fontSize = 20.sp, fontWeight = FontWeight.Bold)
                         Text("Mijoz ma’lumotlarini kiriting", color = SecondaryText, fontSize = 12.sp)
@@ -1937,7 +1938,7 @@ fun CustomerForm(close: () -> Unit, save: (String, String, String, String, Strin
                     Modifier.fillMaxSize().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Box(Modifier.height(4.dp))
+                    Spacer(Modifier.height(4.dp))
                     Box(
                         Modifier.size(142.dp).background(Color(0xFFDCE8FF), androidx.compose.foundation.shape.CircleShape)
                             .clickable {
@@ -1981,13 +1982,13 @@ fun CustomerForm(close: () -> Unit, save: (String, String, String, String, Strin
                     ) {
                         Column(Modifier.fillMaxWidth().padding(16.dp)) {
                             Text("SHAXSIY MA’LUMOTLAR", color = Green, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            Box(Modifier.height(10.dp))
+                            Spacer(Modifier.height(10.dp))
                             OutlinedTextField(name, { name = it }, label = { Text("F.I.Sh.") }, singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp))
-                            Box(Modifier.height(9.dp))
+                            Spacer(Modifier.height(9.dp))
                             OutlinedTextField(phone, { phone = it }, label = { Text("Telefon raqami") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp))
-                            Box(Modifier.height(16.dp))
+                            Spacer(Modifier.height(16.dp))
                             Text("PASPORT MA’LUMOTLARI", color = Green, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            Box(Modifier.height(9.dp))
+                            Spacer(Modifier.height(9.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedTextField(
                                     passportSeries,
@@ -2002,14 +2003,14 @@ fun CustomerForm(close: () -> Unit, save: (String, String, String, String, Strin
                                     singleLine = true, modifier = Modifier.weight(1.4f), shape = RoundedCornerShape(13.dp)
                                 )
                             }
-                            Box(Modifier.height(9.dp))
+                            Spacer(Modifier.height(9.dp))
                             OutlinedTextField(
                                 pinfl, { pinfl = it.filter(Char::isDigit).take(14) },
                                 label = { Text("JSHSHIR (14 raqam)") }, placeholder = { Text("14 xonali raqam") },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp)
                             )
-                            Box(Modifier.height(9.dp))
+                            Spacer(Modifier.height(9.dp))
                             OutlinedTextField(
                                 birthDate,
                                 { birthDate = it.filter { ch -> ch.isDigit() || ch == '.' }.take(10) },
@@ -2017,9 +2018,9 @@ fun CustomerForm(close: () -> Unit, save: (String, String, String, String, Strin
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp)
                             )
-                            Box(Modifier.height(9.dp))
+                            Spacer(Modifier.height(9.dp))
                             OutlinedTextField(address, { address = it }, label = { Text("Manzil") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp))
-                            Box(Modifier.height(14.dp))
+                            Spacer(Modifier.height(14.dp))
                             Text("ROZILIK VA OFERTA", color = Green, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             Row(verticalAlignment = Alignment.Top) {
                                 Checkbox(checked = offerAccepted, onCheckedChange = { offerAccepted = it })
@@ -2037,7 +2038,7 @@ fun CustomerForm(close: () -> Unit, save: (String, String, String, String, Strin
                             if (cameraError.isNotBlank()) Text(cameraError, color = Color.Red, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
                         }
                     }
-                    Box(Modifier.height(14.dp))
+                    Spacer(Modifier.height(14.dp))
                     Button(
                         onClick = {
                             val dateOk = birthDate.isBlank() || Regex("^\\d{2}\\.\\d{2}\\.\\d{4}$").matches(birthDate)
@@ -2066,7 +2067,7 @@ fun CustomerForm(close: () -> Unit, save: (String, String, String, String, Strin
                         shape = RoundedCornerShape(15.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = Green)
                     ) { Text("✓   Saqlash", fontSize = 17.sp, fontWeight = FontWeight.Bold) }
-                    Box(Modifier.height(16.dp))
+                    Spacer(Modifier.height(16.dp))
                 }
             }
         }
@@ -2189,18 +2190,18 @@ fun CameraCaptureScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text("‹", color = Color.White, fontSize = 34.sp, modifier = Modifier.clickable { onClose() })
-                Box(Modifier.width(18.dp))
+                Spacer(Modifier.width(18.dp))
                 Text(
                     if (requireLiveness) "Yuz orqali kirish" else "Rasmni tanlang",
                     color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold
                 )
             }
-            Box(Modifier.weight(1f))
+            Spacer(Modifier.weight(1f))
             Box(
                 Modifier.size(290.dp).border(3.dp, Color.White, androidx.compose.foundation.shape.CircleShape),
                 contentAlignment = Alignment.Center
             ) {
-                Box(Modifier.size(278.dp).border(1.dp, Color(0xFF8EB5FF), androidx.compose.foundation.shape.CircleShape))
+                Spacer(Modifier.size(278.dp).border(1.dp, Color(0xFF8EB5FF), androidx.compose.foundation.shape.CircleShape))
             }
             Text(
                 if (requireLiveness) livenessMessage else "Yuzingizni doira ichiga joylashtiring",
@@ -2209,7 +2210,7 @@ fun CameraCaptureScreen(
             if (captureError.isNotBlank()) {
                 Text(captureError, color = Color(0xFFFFB4AB), fontSize = 12.sp, modifier = Modifier.padding(horizontal = 20.dp))
             }
-            Box(Modifier.weight(1f))
+            Spacer(Modifier.weight(1f))
             if (!requireLiveness) {
                 Box(
                     Modifier.padding(bottom = 42.dp).size(82.dp)
