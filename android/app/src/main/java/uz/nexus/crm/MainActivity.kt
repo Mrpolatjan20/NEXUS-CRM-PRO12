@@ -909,9 +909,15 @@ fun SorovnomaPage(session: Session, back: () -> Unit) {
     var customerId by remember { mutableIntStateOf(0) }
     var contractCode by remember { mutableStateOf("") }
     var productName by remember { mutableStateOf("") }
-    var category by remember { mutableStateOf("«К» Смартфонлар") }
+    var category by remember { mutableStateOf("Smartfonlar") }
     var supplier by remember { mutableStateOf("") }
     var price by remember { mutableStateOf("") }
+    var quantity by remember { mutableStateOf("1") }
+    var supplierRows by remember { mutableStateOf(JSONArray()) }
+    var catalogRows by remember { mutableStateOf(JSONArray()) }
+    var supplierMenu by remember { mutableStateOf(false) }
+    var modelMenu by remember { mutableStateOf(false) }
+    var modelQuery by remember { mutableStateOf("") }
     var term by remember { mutableIntStateOf(12) }
     var paymentDay by remember { mutableStateOf("1") }
     var guarantorName by remember { mutableStateOf("") }
@@ -923,10 +929,14 @@ fun SorovnomaPage(session: Session, back: () -> Unit) {
     var showCategoryMenu by remember { mutableStateOf(false) }
     var offer by remember { mutableStateOf(false) }
     var consent by remember { mutableStateOf(false) }
+    LaunchedEffect(session.token) {
+        try { supplierRows = JSONArray(api("GET", "/suppliers", session.token)) } catch (_: Exception) { supplierRows = JSONArray() }
+        try { catalogRows = JSONObject(api("GET", "/catalog", session.token)).optJSONArray("items") ?: JSONArray() } catch (_: Exception) { catalogRows = JSONArray() }
+    }
     val incomeOptions = listOf("formal" to "Rasmiy", "budget" to "Byudjet", "pensioner" to "Pensioner", "informal" to "Norasmiy daromad egasi")
     val creditLimit = when (incomeType) { "budget" -> 25000000; "formal" -> 15000000; "pensioner" -> 10000000; else -> 4000000 }
     val markup = when (term) { 3 -> 26; 6 -> 35; else -> if (incomeType == "informal") 50 else 42 }
-    val base = price.toDoubleOrNull() ?: 0.0
+    val base = (price.toDoubleOrNull() ?: 0.0) * (quantity.toIntOrNull() ?: 0)
     val total = base * (1 + markup / 100.0)
     val money: (Double) -> String = { String.format("%,.0f", it) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1005,12 +1015,30 @@ fun SorovnomaPage(session: Session, back: () -> Unit) {
                             Box {
                                 OutlinedTextField(category, {}, readOnly = true, label = { Text("Tovar kategoriyasi") }, modifier = Modifier.fillMaxWidth().clickable { showCategoryMenu = true }, trailingIcon = { Text("⌄") })
                                 DropdownMenu(expanded = showCategoryMenu, onDismissRequest = { showCategoryMenu = false }) {
-                                    listOf("«К» Смартфонлар", "Maishiy texnikalar", "Kompyuterlar", "Qurilish mollari", "Boshqa").forEach { value -> DropdownMenuItem(text = { Text(value) }, onClick = { category = value; showCategoryMenu = false }) }
+                                    listOf("Smartfonlar", "Maishiy texnikalar", "Qurilish mahsulotlari", "Qurilish uskunalari").forEach { value -> DropdownMenuItem(text = { Text(value) }, onClick = { category = value; showCategoryMenu = false }) }
                                 }
                             }
-                            OutlinedTextField(productName, { productName = it }, label = { Text("Tovar nomi (masalan, Tecno Spark 50)") }, modifier = Modifier.fillMaxWidth())
-                            OutlinedTextField(supplier, { supplier = it }, label = { Text("Ta’minotchi") }, modifier = Modifier.fillMaxWidth())
-                            OutlinedTextField(price, { price = it.filter(Char::isDigit) }, label = { Text("Narxi (UZS)") }, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                            Box {
+                                OutlinedTextField(supplier, {}, readOnly = true, label = { Text("Ta’minotchini tanlang") }, modifier = Modifier.fillMaxWidth().clickable { supplierMenu = true }, trailingIcon = { Text("⌄") })
+                                DropdownMenu(expanded = supplierMenu, onDismissRequest = { supplierMenu = false }) {
+                                    for (si in 0 until supplierRows.length()) {
+                                        val s = supplierRows.getJSONObject(si)
+                                        DropdownMenuItem(text = { Text(s.optString("name")) }, onClick = { supplier = s.optString("name"); supplierMenu = false })
+                                    }
+                                    if (supplierRows.length() == 0) DropdownMenuItem(text = { Text("Admin hali ta’minotchi yaratmagan") }, onClick = { supplierMenu = false })
+                                }
+                            }
+                            Box {
+                                OutlinedTextField(modelQuery.ifBlank { productName }, { modelQuery = it; modelMenu = true }, label = { Text("Katalogdan mahsulot qidiring") }, placeholder = { Text("Masalan: iPhone 16 256 GB") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                                val matches = (0 until catalogRows.length()).map { catalogRows.getJSONObject(it) }.filter { p ->
+                                    p.optString("category") == category && (modelQuery.isBlank() || p.optString("name").contains(modelQuery, ignoreCase = true))
+                                }.take(25)
+                                DropdownMenu(expanded = modelMenu && matches.isNotEmpty(), onDismissRequest = { modelMenu = false }) {
+                                    matches.forEach { p -> DropdownMenuItem(text = { Text(p.optString("name")) }, onClick = { productName = p.optString("name"); modelQuery = productName; category = p.optString("category"); modelMenu = false }) }
+                                }
+                            }
+                            OutlinedTextField(price, { price = it.filter(Char::isDigit) }, label = { Text("Bir dona narxi (UZS)") }, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                            OutlinedTextField(quantity, { quantity = it.filter(Char::isDigit).take(4) }, label = { Text("Miqdori") }, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
                             Text("Tovar summasi: " + money(base) + " UZS", color = Green, fontWeight = FontWeight.Bold)
                         }
                         "Shartnoma" -> {
@@ -1040,7 +1068,7 @@ fun SorovnomaPage(session: Session, back: () -> Unit) {
                     Text("Kredit limiti: " + money(creditLimit.toDouble()) + " UZS", color = SecondaryText)
                     if (message.isNotBlank()) Text(message, color = Color.Red, fontSize = 12.sp)
                     Button(enabled = !busy, onClick = {
-                        if (productName.trim().length < 2 || supplier.trim().length < 2 || base <= 0 || base > creditLimit || (paymentDay.toIntOrNull() ?: 0) !in 1..28 || (guarantorName.isNotBlank() && guarantorPhone.filter(Char::isDigit).length < 7)) {
+                        if (productName.trim().length < 2 || supplier.trim().length < 2 || (quantity.toIntOrNull() ?: 0) < 1 || (price.toDoubleOrNull() ?: 0.0) <= 0 || base > creditLimit || (paymentDay.toIntOrNull() ?: 0) !in 1..28 || (guarantorName.isNotBlank() && guarantorPhone.filter(Char::isDigit).length < 7)) {
                             message = "Tovar, ta’minotchi, narx, limit, to‘lov kuni yoki kafil ma’lumotlarini tekshiring."
                         } else {
                             busy = true
@@ -1048,7 +1076,7 @@ fun SorovnomaPage(session: Session, back: () -> Unit) {
                                 try {
                                     val guarantors = JSONArray()
                                     if (guarantorName.isNotBlank()) guarantors.put(JSONObject().put("full_name", guarantorName.trim()).put("phone", guarantorPhone.trim()).put("passport_number", guarantorPassport.trim()))
-                                    val financeBody = JSONObject().put("customer_id", customerId).put("income_type", incomeType).put("term_months", term).put("products", JSONArray().put(JSONObject().put("name", productName.trim()).put("category", category).put("supplier", supplier.trim()).put("unit_price", base).put("quantity", 1))).put("guarantors", guarantors)
+                                    val financeBody = JSONObject().put("customer_id", customerId).put("income_type", incomeType).put("term_months", term).put("products", JSONArray().put(JSONObject().put("name", productName.trim()).put("category", category).put("supplier", supplier.trim()).put("unit_price", price.toDouble()).put("quantity", quantity.toInt()))).put("guarantors", guarantors)
                                     val finance = JSONObject(api("POST", "/finance-applications", session.token, financeBody))
                                     val financeId = finance.optInt("id")
                                     if (financeId <= 0) throw Exception("Moliyalashtirish ID raqami qaytmadi")
