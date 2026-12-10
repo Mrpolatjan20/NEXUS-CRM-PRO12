@@ -2234,6 +2234,8 @@ fun CustomerForm(sessionToken: String, close: () -> Unit, save: (String, String,
                     birthDate = saved.text("birth_date").takeIf { it.length == 10 }?.let { it.substring(8,10)+"."+it.substring(5,7)+"."+it.substring(0,4) } ?: ""
                     pinfl = saved.text("pinfl")
                     incomeType = saved.text("income_type")
+                    offerAccepted = saved.optBoolean("offer_accepted", false)
+                    personalDataConsent = saved.optBoolean("personal_data_consent", false)
                     photoData = saved.text("photo_data")
                     phoneLookupMessage = "Avval ro‘yxatdan o‘tgan mijoz topildi. Ma’lumotlari avtomatik yuklandi."
                 } else {
