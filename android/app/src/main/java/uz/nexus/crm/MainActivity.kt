@@ -122,8 +122,8 @@ private suspend fun api(
     val c = URL(API_URL + path).openConnection() as HttpURLConnection
     try {
         c.requestMethod = method
-        c.connectTimeout = 30000
-        c.readTimeout = 60000
+        c.connectTimeout = 15000
+        c.readTimeout = 15000
         c.setRequestProperty("Accept", "application/json")
         if (token != null) c.setRequestProperty("Authorization", "Bearer " + token)
         if (body != null) {
