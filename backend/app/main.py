@@ -724,6 +724,8 @@ def create_finance_application(data: schemas.FinanceApplicationCreate, db: Sessi
     customer = db.get(models.Customer, data.customer_id)
     if not customer:
         raise HTTPException(status_code=404, detail="Mijoz topilmadi")
+    if data.income_type != customer.income_type:
+        raise HTTPException(status_code=400, detail="Daromad kategoriyasi mijoz anketasidagi tanlov bilan mos bo‘lishi kerak")
 
     base_amount = round(sum(float(p.unit_price) * p.quantity for p in data.products))
     credit_limits = {"informal": 4_000_000, "budget": 25_000_000, "formal": 15_000_000, "pensioner": 10_000_000}
