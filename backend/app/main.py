@@ -617,8 +617,30 @@ def create_contract(
 
 @app.get("/contracts")
 def list_contracts(db: Session = Depends(get_db), user=Depends(require_roles("operator", "manager", "admin"))):
-    rows = db.execute(select(models.Contract, models.Customer).join(models.Customer, models.Contract.customer_id == models.Customer.id).order_by(models.Contract.id.desc())).all()
-    return [{"id": c.id, "contract_code": c.contract_code, "customer_id": c.customer_id, "customer_name": customer.full_name, "status": c.status, "amount": c.amount, "supplier": c.supplier, "finance_application_id": c.finance_application_id, "created_at": c.created_at, "reviewed_by": c.reviewed_by, "reviewed_at": c.reviewed_at, "signature_data": c.signature_data} for c, customer in rows]
+    rows = db.execute(
+        select(models.Contract, models.Customer)
+        .join(models.Customer, models.Contract.customer_id == models.Customer.id)
+        .order_by(models.Contract.id.desc())
+    ).all()
+    result = []
+    for contract, customer in rows:
+        finance = db.get(models.FinanceApplication, contract.finance_application_id) if contract.finance_application_id else None
+        result.append({
+            "id": contract.id,
+            "contract_code": contract.contract_code,
+            "customer_id": contract.customer_id,
+            "customer_name": customer.full_name,
+            "status": contract.status,
+            "amount": contract.amount,
+            "supplier": contract.supplier,
+            "finance_application_id": contract.finance_application_id,
+            "finance_status": finance.status if finance else None,
+            "created_at": contract.created_at,
+            "reviewed_by": contract.reviewed_by,
+            "reviewed_at": contract.reviewed_at,
+            "signature_data": contract.signature_data,
+        })
+    return result
 
 
 @app.patch("/contracts/{contract_id}/review")
