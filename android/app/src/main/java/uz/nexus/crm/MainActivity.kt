@@ -469,6 +469,7 @@ fun MainDashboard(session: Session, logout: () -> Unit) {
                 drawerItem("▥", "Mijoz tahlili va hisobotlar", "reports")
                 if (session.role == "admin") {
                     drawerItem("♙", "Xodimlar", "employees")
+                    drawerItem("▣", "Ta’minotchilar", "suppliers")
                     drawerItem("◷", "Faoliyat tarixi", "audit")
                 }
                 HorizontalDivider(Modifier.padding(horizontal = 18.dp, vertical = 8.dp), color = Color(0xFFE5E5E5))
@@ -498,6 +499,7 @@ fun MainDashboard(session: Session, logout: () -> Unit) {
                         "contracts" -> "Shartnomalar"
                         "stock" -> "Chiqim tovarlar"
                         "invoices" -> "Fakturalar"
+                        "suppliers" -> "Ta’minotchilar"
                         "customers" -> "Mijozlar"
                         "search" -> "Mijoz qidirish"
                         "workflow" -> "So‘rovnoma"
@@ -1092,6 +1094,7 @@ fun ApiPage(session: Session, page: String, back: () -> Unit, selectedContractCo
         "search" -> "Mijoz qidirish"
         "applications" -> "Moliyalashtirish arizalari"
         "employees" -> "Xodimlar"
+        "suppliers" -> "Ta’minotchilar"
         "reports" -> "Hisobotlar"
         else -> "Faoliyat tarixi"
     }
@@ -1110,6 +1113,7 @@ fun ApiPage(session: Session, page: String, back: () -> Unit, selectedContractCo
                 "customers", "search", "workflow" -> api("GET", "/customers", session.token)
                 "applications" -> api("GET", "/finance-applications", session.token)
                 "employees" -> api("GET", "/users", session.token)
+                "suppliers" -> api("GET", "/suppliers", session.token)
                 "audit" -> api("GET", "/audit", session.token)
                 "reports" -> JSONObject()
                     .put("customers", JSONArray(api("GET", "/customers", session.token)))
@@ -1177,6 +1181,7 @@ fun ApiPage(session: Session, page: String, back: () -> Unit, selectedContractCo
                     ActionButton("＋ Xodim qo‘shish") { dialog = true }
                     EmployeeRows(raw, session) { refresh++ }
                 }
+                "suppliers" -> SupplierManagementPage(raw, session, { refresh++ })
                 "audit" -> AuditRows(raw)
                 "reports" -> ReportRows(raw)
             }
@@ -1264,6 +1269,7 @@ fun ApiPage(session: Session, page: String, back: () -> Unit, selectedContractCo
                 }
             )
             "applications" -> FinanceApplicationForm(
+                session = session,
                 close = { dialog = false },
                 save = { body ->
                     scope.launch {
@@ -1716,7 +1722,7 @@ private class FinanceProductDraft {
 }
 
 @Composable
-fun FinanceApplicationForm(close: () -> Unit, save: (JSONObject) -> Unit) {
+fun FinanceApplicationForm(session: Session, close: () -> Unit, save: (JSONObject) -> Unit) {
     var customerId by remember { mutableStateOf("") }
     var term by remember { mutableStateOf("12") }
     var incomeType by remember { mutableStateOf("informal") }
@@ -2448,3 +2454,42 @@ fun EmployeeForm(close: () -> Unit, save: (String, String, String, String) -> Un
         confirmButton = { TextButton(onClick = { if (name.trim().length >= 2 && login.trim().length >= 3 && password.length >= 8) save(name.trim(), login.trim(), password, role) }) { Text("Saqlash") } },
         dismissButton = { TextButton(onClick = close) { Text("Bekor qilish") } }
     )}
+
+@Composable
+fun SupplierManagementPage(raw: String, session: Session, changed: () -> Unit) {
+    var name by remember { mutableStateOf("") }
+    var phone by remember { mutableStateOf("") }
+    var address by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("") }
+    val rows = remember(raw) { try { JSONArray(raw) } catch (_: Exception) { JSONArray() } }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Yangi ta’minotchi", color = Green, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        OutlinedTextField(name, { name = it }, label = { Text("Ta’minotchi nomi") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        OutlinedTextField(phone, { phone = it }, label = { Text("Telefon raqami") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        OutlinedTextField(address, { address = it }, label = { Text("Manzil") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        Button(enabled = !busy && name.trim().length >= 2, onClick = {
+            busy = true
+            kotlinx.coroutines.MainScope().launch {
+                try {
+                    api("POST", "/suppliers", session.token, JSONObject().put("name", name.trim()).put("phone", phone.trim()).put("address", address.trim()))
+                    name = ""; phone = ""; address = ""; message = "Ta’minotchi saqlandi"; changed()
+                } catch (e: Exception) { message = e.message ?: "Saqlashda xatolik" }
+                finally { busy = false }
+            }
+        }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Green)) { Text(if (busy) "Saqlanmoqda…" else "TA’MINOTCHI YARATISH") }
+        if (message.isNotBlank()) Text(message, color = Green)
+        Text("Mavjud ta’minotchilar", color = Green, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+        if (rows.length() == 0) MessageCard("Hozircha ta’minotchi yaratilmagan.")
+        for (i in 0 until rows.length()) {
+            val row = rows.getJSONObject(i)
+            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = CardSurface)) {
+                Column(Modifier.padding(13.dp)) {
+                    Text(row.optString("name"), color = Green, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    if (row.optString("phone").isNotBlank()) Text(row.optString("phone"))
+                    if (row.optString("address").isNotBlank()) Text(row.optString("address"))
+                }
+            }
+        }
+    }
+}
