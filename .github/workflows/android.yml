@@ -6,11 +6,11 @@ on:
       version_name:
         description: "Ilova versiyasi, masalan 1.0.1"
         required: true
-        default: "1.0.3"
+        default: "2.0.3"
       version_code:
         description: "Android versionCode (har safar oshiring)"
         required: true
-        default: "4"
+        default: "12"
 
 permissions:
   contents: write
