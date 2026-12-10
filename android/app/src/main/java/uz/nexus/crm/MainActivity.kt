@@ -1153,9 +1153,36 @@ fun SorovnomaPage(session: Session, back: () -> Unit, existingCustomer: JSONObje
                     when (contractTab) {
                         "Tovarlar" -> {
                             Box {
-                                OutlinedTextField(category, {}, readOnly = true, label = { Text("Tovar kategoriyasi") }, modifier = Modifier.fillMaxWidth().clickable { showCategoryMenu = true }, trailingIcon = { Text("⌄") })
-                                DropdownMenu(expanded = showCategoryMenu, onDismissRequest = { showCategoryMenu = false }) {
-                                    listOf("Smartfonlar", "Maishiy texnikalar", "Qurilish mahsulotlari", "Qurilish uskunalari").forEach { value -> DropdownMenuItem(text = { Text(value) }, onClick = { category = value; showCategoryMenu = false }) }
+                                OutlinedButton(
+                                    onClick = { showCategoryMenu = true },
+                                    modifier = Modifier.fillMaxWidth().height(56.dp),
+                                    shape = RoundedCornerShape(12.dp)
+                                ) {
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.Start) {
+                                            Text("Tovar kategoriyasi", color = SecondaryText, fontSize = 11.sp)
+                                            Text(category, color = PrimaryText, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                                        }
+                                        Text("⌄", color = Green, fontSize = 22.sp)
+                                    }
+                                }
+                                DropdownMenu(
+                                    expanded = showCategoryMenu,
+                                    onDismissRequest = { showCategoryMenu = false },
+                                    modifier = Modifier.background(CardSurface)
+                                ) {
+                                    listOf("Smartfonlar", "Maishiy texnikalar", "Qurilish mahsulotlari", "Qurilish uskunalari").forEach { value ->
+                                        DropdownMenuItem(
+                                            text = { Text(value, color = PrimaryText) },
+                                            onClick = {
+                                                category = value
+                                                productName = ""
+                                                modelQuery = ""
+                                                modelMenu = false
+                                                showCategoryMenu = false
+                                            }
+                                        )
+                                    }
                                 }
                             }
                             Box {
