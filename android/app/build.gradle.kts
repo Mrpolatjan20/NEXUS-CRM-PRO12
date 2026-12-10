@@ -61,6 +61,7 @@ dependencies {
     implementation("com.google.android.gms:play-services-tasks:18.2.0")
     implementation("org.tensorflow:tensorflow-lite:2.17.0")
     implementation("androidx.compose.foundation:foundation")
+    implementation("androidx.compose.foundation:foundation-layout")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
