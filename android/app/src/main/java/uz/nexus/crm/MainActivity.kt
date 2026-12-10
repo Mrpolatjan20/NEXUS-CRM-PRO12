@@ -225,7 +225,7 @@ fun NexusApp() {
         )
     } else {
         MainDashboard(session!!, logout = {
-            try { secureSessionPrefs(context).edit().clear().apply() } catch (_: Exception) {}
+            try { secureSessionPrefs(context).edit().remove("access_token").apply() } catch (_: Exception) {}
             session = null
         })
     }
@@ -234,12 +234,13 @@ fun NexusApp() {
 @Composable
 fun LoginScreen(onLogin: (Session, Boolean) -> Unit) {
     val context = LocalContext.current
-    var username by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
+    val credentialPrefs = remember { secureSessionPrefs(context) }
+    var username by remember { mutableStateOf(credentialPrefs.getString("saved_username", "") ?: "") }
+    var password by remember { mutableStateOf(credentialPrefs.getString("saved_password", "") ?: "") }
     var error by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
     var hasSavedLogin by remember { mutableStateOf(false) }
-    var rememberMe by remember { mutableStateOf(true) }
+    var rememberMe by remember { mutableStateOf(!credentialPrefs.getString("saved_username", "").isNullOrBlank()) }
     var hasFaceTemplate by remember { mutableStateOf(FaceTemplateStore.exists(context)) }
     var showFaceCamera by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -252,14 +253,17 @@ fun LoginScreen(onLogin: (Session, Boolean) -> Unit) {
 
     LaunchedEffect(Unit) {
         hasSavedLogin = try {
-            !secureSessionPrefs(context).getString("access_token", null).isNullOrBlank()
+            !credentialPrefs.getString("saved_username", null).isNullOrBlank() ||
+                !secureSessionPrefs(context).getString("access_token", null).isNullOrBlank()
         } catch (_: Exception) { false }
     }
 
     Surface(Modifier.fillMaxSize(), color = LightGreen) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
             Column(
-                Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+                Modifier.fillMaxWidth().heightIn(min = maxHeight)
+                    .verticalScroll(rememberScrollState()).imePadding()
+                    .padding(horizontal = 24.dp, vertical = 18.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
@@ -329,6 +333,14 @@ fun LoginScreen(onLogin: (Session, Boolean) -> Unit) {
                                             val response = JSONObject(api("POST", "/auth/login", body = JSONObject().put("username", username.trim()).put("password", password)))
                                             val token = response.getString("access_token")
                                             val me = JSONObject(api("GET", "/me", token))
+                                            if (rememberMe) {
+                                                credentialPrefs.edit()
+                                                    .putString("saved_username", username.trim())
+                                                    .putString("saved_password", password)
+                                                    .apply()
+                                            } else {
+                                                credentialPrefs.edit().remove("saved_username").remove("saved_password").apply()
+                                            }
                                             onLogin(Session(token, me.text("username"), me.text("full_name"), me.text("role")), rememberMe)
                                         } catch (e: Exception) {
                                             error = e.message ?: "Ulanish xatosi"
@@ -512,7 +524,7 @@ fun MainDashboard(session: Session, logout: () -> Unit) {
             }
         }
     ) {
-        Column(Modifier.fillMaxSize().background(LightGreen)) {
+        Column(Modifier.fillMaxSize().background(LightGreen).statusBarsPadding().navigationBarsPadding()) {
             Row(
                 Modifier.fillMaxWidth().height(62.dp).background(CardSurface).padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
