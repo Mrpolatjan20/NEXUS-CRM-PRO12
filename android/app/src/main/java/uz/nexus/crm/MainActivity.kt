@@ -451,9 +451,11 @@ fun MainDashboard(session: Session, logout: () -> Unit) {
     var showHelp by remember { mutableStateOf(false) }
     var selectedContractCode by remember { mutableStateOf("") }
     var selectedStockAmount by remember { mutableStateOf("") }
+    var selectedCustomerForContract by remember { mutableStateOf<JSONObject?>(null) }
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
 
     fun navigate(target: String) {
+        if (target == "workflow") selectedCustomerForContract = null
         page = target
         scope.launch { drawerState.close() }
     }
@@ -555,7 +557,7 @@ fun MainDashboard(session: Session, logout: () -> Unit) {
                 when (page) {
                     "home" -> CRMHomeLanding(
                         onSearch = { page = "search" },
-                        onCreate = { page = "workflow" },
+                        onCreate = { selectedCustomerForContract = null; page = "workflow" },
                         onHelp = { showHelp = true }
                     )
                     "updates" -> UpdatePage { page = "home" }
@@ -568,7 +570,11 @@ fun MainDashboard(session: Session, logout: () -> Unit) {
                         },
                         back = { page = "home" }
                     )
-                    "workflow" -> SorovnomaPage(session = session, back = { page = "home" })
+                    "workflow" -> SorovnomaPage(
+                        session = session,
+                        existingCustomer = selectedCustomerForContract,
+                        back = { selectedCustomerForContract = null; page = "home" }
+                    )
                     "face_settings" -> FaceLoginSettingsPage(message = faceMessage, back = { page = "home" })
                     else -> ApiPage(
                         session = session,
@@ -579,7 +585,8 @@ fun MainDashboard(session: Session, logout: () -> Unit) {
                         onOpenInvoice = { code, amount -> selectedContractCode = code; selectedStockAmount = amount; page = "invoices" },
                         selectedStockAmount = selectedStockAmount,
                         onContractCreated = { code -> selectedContractCode = code; page = "contracts" },
-                        onStartWorkflow = { page = "workflow" }
+                        onStartWorkflow = { page = "workflow"; selectedCustomerForContract = null },
+                        onUseCustomerForContract = { customer -> selectedCustomerForContract = customer; page = "workflow" }
                     )
                 }
             }
@@ -931,18 +938,18 @@ fun HomePage(open: (String) -> Unit) {
 }
 
 @Composable
-fun SorovnomaPage(session: Session, back: () -> Unit) {
+fun SorovnomaPage(session: Session, back: () -> Unit, existingCustomer: JSONObject? = null) {
     val scope = rememberCoroutineScope()
-    var stage by remember { mutableIntStateOf(0) }
-    var fullName by remember { mutableStateOf("") }
-    var phone by remember { mutableStateOf("") }
-    var address by remember { mutableStateOf("") }
-    var passport by remember { mutableStateOf("") }
-    var birthYear by remember { mutableStateOf("") }
-    var pinfl by remember { mutableStateOf("") }
-    var incomeType by remember { mutableStateOf("") }
-    var incomeSource by remember { mutableStateOf("") }
-    var customerId by remember { mutableIntStateOf(0) }
+    var stage by remember(existingCustomer?.optInt("id") ?: 0) { mutableIntStateOf(if ((existingCustomer?.optInt("id") ?: 0) > 0) 1 else 0) }
+    var fullName by remember(existingCustomer?.optInt("id") ?: 0) { mutableStateOf(existingCustomer?.text("full_name") ?: "") }
+    var phone by remember(existingCustomer?.optInt("id") ?: 0) { mutableStateOf(existingCustomer?.text("phone") ?: "") }
+    var address by remember(existingCustomer?.optInt("id") ?: 0) { mutableStateOf(existingCustomer?.text("address") ?: "") }
+    var passport by remember(existingCustomer?.optInt("id") ?: 0) { mutableStateOf(existingCustomer?.text("passport_number") ?: "") }
+    var birthYear by remember(existingCustomer?.optInt("id") ?: 0) { mutableStateOf(existingCustomer?.text("birth_date")?.take(4) ?: "") }
+    var pinfl by remember(existingCustomer?.optInt("id") ?: 0) { mutableStateOf(existingCustomer?.text("pinfl") ?: "") }
+    var incomeType by remember(existingCustomer?.optInt("id") ?: 0) { mutableStateOf(existingCustomer?.text("income_type") ?: "") }
+    var incomeSource by remember(existingCustomer?.optInt("id") ?: 0) { mutableStateOf(existingCustomer?.text("income_source") ?: "") }
+    var customerId by remember(existingCustomer?.optInt("id") ?: 0) { mutableIntStateOf(existingCustomer?.optInt("id") ?: 0) }
     var contractCode by remember { mutableStateOf("") }
     var productName by remember { mutableStateOf("") }
     var category by remember { mutableStateOf("Smartfonlar") }
@@ -1055,24 +1062,41 @@ fun SorovnomaPage(session: Session, back: () -> Unit) {
                                 }
                             }
                             Box {
-                                OutlinedTextField(supplier, {}, readOnly = true, label = { Text("Ta’minotchini tanlang") }, modifier = Modifier.fillMaxWidth().clickable {
-                                    scope.launch {
-                                        try {
-                                            supplierRows = JSONArray(api("GET", "/suppliers", session.token))
-                                            supplierMenu = true
-                                            if (supplierRows.length() == 0) message = "Serverda faol ta’minotchi topilmadi. Administrator bo‘limidan tekshiring."
-                                            else message = ""
-                                        } catch (e: Exception) {
-                                            message = "Ta’minotchilar yuklanmadi: " + (e.message ?: "Server xatosi")
+                                OutlinedButton(
+                                    onClick = {
+                                        scope.launch {
+                                            try {
+                                                supplierRows = JSONArray(api("GET", "/suppliers", session.token))
+                                                supplierMenu = true
+                                                message = if (supplierRows.length() == 0) "Faol ta’minotchi topilmadi. Administrator bo‘limidan ta’minotchi qo‘shing." else ""
+                                            } catch (e: Exception) {
+                                                supplierMenu = false
+                                                message = "Ta’minotchilar yuklanmadi: " + (e.message ?: "Server xatosi")
+                                            }
                                         }
+                                    },
+                                    modifier = Modifier.fillMaxWidth().height(56.dp),
+                                    shape = RoundedCornerShape(12.dp)
+                                ) {
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                        Text(supplier.ifBlank { "Ta’minotchini tanlang" }, modifier = Modifier.weight(1f), color = if (supplier.isBlank()) SecondaryText else PrimaryText)
+                                        Text("⌄", color = Green, fontSize = 20.sp)
                                     }
-                                }, trailingIcon = { Text("↻") })
+                                }
                                 DropdownMenu(expanded = supplierMenu, onDismissRequest = { supplierMenu = false }) {
                                     for (si in 0 until supplierRows.length()) {
                                         val supplierItem = supplierRows.getJSONObject(si)
-                                        DropdownMenuItem(text = { Text(supplierItem.optString("name")) }, onClick = { supplier = supplierItem.optString("name"); supplierMenu = false; message = "" })
+                                        val supplierName = supplierItem.optString("name").trim()
+                                        if (supplierName.isNotBlank()) {
+                                            DropdownMenuItem(
+                                                text = { Text(supplierName) },
+                                                onClick = { supplier = supplierName; supplierMenu = false; message = "" }
+                                            )
+                                        }
                                     }
-                                    if (supplierRows.length() == 0) DropdownMenuItem(text = { Text("Faol ta’minotchi topilmadi") }, onClick = { supplierMenu = false })
+                                    if (supplierRows.length() == 0) {
+                                        DropdownMenuItem(text = { Text("Faol ta’minotchi topilmadi") }, onClick = { supplierMenu = false })
+                                    }
                                 }
                             }
                             Box {
@@ -1160,7 +1184,7 @@ fun SorovnomaPage(session: Session, back: () -> Unit) {
     }
 }
 @Composable
-fun ApiPage(session: Session, page: String, back: () -> Unit, selectedContractCode: String = "", onOpenStock: (String) -> Unit = {}, onOpenInvoice: (String, String) -> Unit = { _, _ -> }, selectedStockAmount: String = "", onContractCreated: (String) -> Unit = {}, onStartWorkflow: () -> Unit = {}) {
+fun ApiPage(session: Session, page: String, back: () -> Unit, selectedContractCode: String = "", onOpenStock: (String) -> Unit = {}, onOpenInvoice: (String, String) -> Unit = { _, _ -> }, selectedStockAmount: String = "", onContractCreated: (String) -> Unit = {}, onStartWorkflow: () -> Unit = {}, onUseCustomerForContract: (JSONObject) -> Unit = {}) {
     val title = when (page) {
         "workflow", "customers" -> "So‘rovnoma • 1/4 Mijoz"
         "contracts" -> "So‘rovnoma • 2/4 Shartnoma"
@@ -1225,14 +1249,14 @@ fun ApiPage(session: Session, page: String, back: () -> Unit, selectedContractCo
         } else {
             when (page) {
                 "customers" -> {
-                    ActionButton("＋ Yangi mijoz") { dialog = true }
-                    CustomerSearchRows(session)
+                    ActionButton("＋ Yangi mijoz") { onStartWorkflow() }
+                    CustomerSearchRows(session, onUseCustomerForContract)
                 }
                 "workflow" -> {
-                    ActionButton("＋ Yangi mijoz") { dialog = true }
-                    CustomerSearchRows(session)
+                    ActionButton("＋ Yangi mijoz") { onStartWorkflow() }
+                    CustomerSearchRows(session, onUseCustomerForContract)
                 }
-                "search" -> CustomerSearchRows(session)
+                "search" -> CustomerSearchRows(session, onUseCustomerForContract)
                 "contracts" -> {
                     ActionButton("＋ Yangi mijoz va shartnoma") { onStartWorkflow() }
                     ContractRows(raw, session, { refresh++ }, onOpenStock)
@@ -1287,15 +1311,8 @@ fun ApiPage(session: Session, page: String, back: () -> Unit, selectedContractCo
                                 .put("personal_data_consent", personalDataConsent)
                             val createdCustomer = JSONObject(api("POST", "/customers", session.token, customerBody))
                             val customerId = createdCustomer.optInt("id")
-                            if (page == "workflow" && customerId > 0) {
-                                val contract = JSONObject(api("POST", "/contracts", session.token, JSONObject().put("customer_id", customerId)))
-                                onContractCreated(contract.text("contract_code"))
-                                dialog = false
-                                refresh++
-                            } else {
-                                dialog = false
-                                refresh++
-                            }
+                            dialog = false
+                            refresh++
                         } catch (e: Exception) { error = e.message ?: "Saqlash xatosi"; dialog = false }
                     }
                 }
@@ -1304,13 +1321,8 @@ fun ApiPage(session: Session, page: String, back: () -> Unit, selectedContractCo
                 kind = "contract",
                 close = { dialog = false },
                 save = { customerId, _, _, _ ->
-                    scope.launch {
-                        try {
-                            api("POST", "/contracts", session.token, JSONObject().put("customer_id", customerId))
-                            dialog = false
-                            refresh++
-                        } catch (e: Exception) { error = e.message ?: "Shartnoma so‘rovi yuborilmadi"; dialog = false }
-                    }
+                    error = "Shartnoma faqat mijoz, tovar va ta’minotchi tanlangan to‘liq so‘rovnoma orqali yaratiladi."
+                    dialog = false
                 }
             )
             "stock" -> BusinessRecordForm(
@@ -1700,7 +1712,7 @@ fun BusinessRecordForm(kind: String, close: () -> Unit, save: (Int, Int, String,
 }
 
 @Composable
-fun CustomerSearchRows(session: Session) {
+fun CustomerSearchRows(session: Session, onUseCustomerForContract: (JSONObject) -> Unit = {}) {
     var query by remember { mutableStateOf("") }
     var results by remember { mutableStateOf(JSONArray()) }
     var searched by remember { mutableStateOf(false) }
@@ -1753,6 +1765,11 @@ fun CustomerSearchRows(session: Session) {
                         Text("Manzil: " + item.text("address"))
                         Text("Pasport: " + item.text("passport_number"))
                         Text("Mijoz ID: #" + item.optInt("id"), color = SecondaryText, fontSize = 12.sp)
+                        Button(
+                            onClick = { onUseCustomerForContract(JSONObject(item.toString())) },
+                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Green)
+                        ) { Text("SHU MIJOZGA SHARTNOMA TUZISH") }
                     }
                 }
             }
