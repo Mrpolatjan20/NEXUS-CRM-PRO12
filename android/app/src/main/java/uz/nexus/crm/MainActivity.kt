@@ -1220,7 +1220,7 @@ fun ApiPage(session: Session, page: String, back: () -> Unit, selectedContractCo
         when (page) {
             "customers", "workflow" -> CustomerForm(
                 close = { dialog = false },
-                save = { name, phone, address, birthDate, passportSeries, passportNumber, pinfl, photoData, offerAccepted, personalDataConsent ->
+                save = { name, phone, address, birthDate, passportSeries, passportNumber, pinfl, photoData, incomeType, offerAccepted, personalDataConsent ->
                     scope.launch {
                         try {
                             val isoBirthDate = if (birthDate.isBlank()) "" else {
@@ -1237,6 +1237,7 @@ fun ApiPage(session: Session, page: String, back: () -> Unit, selectedContractCo
                                 .put("passport_number", if (passportSeries.isBlank() && passportNumber.isBlank()) JSONObject.NULL else passportSeries + passportNumber)
                                 .put("pinfl", if (pinfl.isBlank()) JSONObject.NULL else pinfl)
                                 .put("photo_data", if (photoData.isBlank()) JSONObject.NULL else photoData)
+                                .put("income_type", incomeType)
                                 .put("offer_accepted", offerAccepted)
                                 .put("personal_data_consent", personalDataConsent)
                             val createdCustomer = JSONObject(api("POST", "/customers", session.token, customerBody))
@@ -2172,7 +2173,7 @@ fun ReportTile(label: String, value: Int) {
 }
 
 @Composable
-fun CustomerForm(close: () -> Unit, save: (String, String, String, String, String, String, String, String, Boolean, Boolean) -> Unit) {
+fun CustomerForm(close: () -> Unit, save: (String, String, String, String, String, String, String, String, String, Boolean, Boolean) -> Unit) {
     var step by remember { mutableIntStateOf(0) }
     var name by remember { mutableStateOf("") }
     var offerAccepted by remember { mutableStateOf(false) }
@@ -2184,6 +2185,7 @@ fun CustomerForm(close: () -> Unit, save: (String, String, String, String, Strin
     var passportNumber by remember { mutableStateOf("") }
     var pinfl by remember { mutableStateOf("") }
     var photoData by remember { mutableStateOf("") }
+    var incomeType by remember { mutableStateOf("") }
     var problem by remember { mutableStateOf("") }
     var showCamera by remember { mutableStateOf(false) }
     val context = LocalContext.current
@@ -2274,6 +2276,14 @@ fun CustomerForm(close: () -> Unit, save: (String, String, String, String, Strin
                                     OutlinedTextField(phone, { phone = it; problem = "" }, label = { Text("Telefon raqami") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp))
                                     Spacer(Modifier.height(10.dp))
                                     OutlinedTextField(address, { address = it }, label = { Text("Yashash manzili") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp))
+                                    Text("MIJOZ DAROMAD TOIFASI", color = Green, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp))
+                                    listOf("formal" to "Rasmiy daromad egasi", "budget" to "Byudjet xodimi", "pensioner" to "Pensioner", "informal" to "Norasmiy daromad egasi").forEach { option ->
+                                        Row(Modifier.fillMaxWidth().clickable { incomeType = option.first }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            RadioButton(selected = incomeType == option.first, onClick = { incomeType = option.first })
+                                            Text(option.second, color = PrimaryText, modifier = Modifier.padding(start = 6.dp))
+                                        }
+                                    }
+                                    Spacer(Modifier.height(8.dp))
                                 }
                             }
                         }
@@ -2290,6 +2300,7 @@ fun CustomerForm(close: () -> Unit, save: (String, String, String, String, Strin
                                     Text(name, color = PrimaryText, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                                     Text(phone, color = PrimaryText, modifier = Modifier.padding(top = 6.dp))
                                     Text(address.ifBlank { "Manzil kiritilmagan" }, color = SecondaryText, modifier = Modifier.padding(top = 6.dp))
+                                    Text("Daromad toifasi: " + when(incomeType) { "formal" -> "Rasmiy"; "budget" -> "Byudjet"; "pensioner" -> "Pensioner"; "informal" -> "Norasmiy"; else -> "Tanlanmagan" }, color = PrimaryText, modifier = Modifier.padding(top = 6.dp))
                                     Text(if (photoData.isNotBlank()) "✓ Yuz surati biriktirilgan" else "⚠ Yuz surati olinmagan", color = if (photoData.isNotBlank()) Green else Color(0xFFB7791F), modifier = Modifier.padding(top = 12.dp))
                                     Text("✓ Oferta va shaxsiy ma’lumotlar roziligi tasdiqlangan", color = Green, modifier = Modifier.padding(top = 6.dp))
                                 }
@@ -2306,10 +2317,10 @@ fun CustomerForm(close: () -> Unit, save: (String, String, String, String, Strin
                         problem = when (step) {
                             0 -> when { !passportOk -> "Pasport seriyasi 2 ta harf va raqami 7 ta raqam bo‘lishi kerak."; !dateOk -> "Tug‘ilgan sanani KK.OO.YYYY formatida kiriting."; !pinflOk -> "JSHSHIR 14 ta raqam bo‘lishi kerak."; else -> "" }
                             1 -> if (!offerAccepted || !personalDataConsent) "Davom etish uchun ikkala rozilikni ham belgilang." else ""
-                            2 -> when { !nameOk -> "Mijoz F.I.Sh. kamida 2 ta belgidan iborat bo‘lsin."; !phoneOk -> "Telefon raqamini to‘liq kiriting."; photoData.isBlank() -> "Davom etishdan oldin mijoz yuz rasmini oling."; else -> "" }
+                            2 -> when { !nameOk -> "Mijoz F.I.Sh. kamida 2 ta belgidan iborat bo‘lsin."; !phoneOk -> "Telefon raqamini to‘liq kiriting."; incomeType.isBlank() -> "Mijoz daromad toifasini tanlang."; photoData.isBlank() -> "Davom etishdan oldin mijoz yuz rasmini oling."; else -> "" }
                             else -> ""
                         }
-                        if (problem.isBlank()) { if (step < 3) step++ else save(name.trim(), phone.trim(), address.trim(), birthDate, series, passportNumber, pinfl, photoData, offerAccepted, personalDataConsent) }
+                        if (problem.isBlank()) { if (step < 3) step++ else save(name.trim(), phone.trim(), address.trim(), birthDate, series, passportNumber, pinfl, photoData, incomeType, offerAccepted, personalDataConsent) }
                     }, modifier = Modifier.weight(1.4f).height(54.dp), shape = RoundedCornerShape(15.dp), colors = ButtonDefaults.buttonColors(containerColor = Green)) {
                         Text(if (step == 3) "✓  Saqlash" else "Davom etish  →", fontSize = 16.sp, fontWeight = FontWeight.Bold)
                     }
