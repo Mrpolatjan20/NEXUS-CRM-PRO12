@@ -45,6 +45,8 @@ class Customer(Base):
     )
     offer_accepted: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     personal_data_consent: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    income_type: Mapped[str] = mapped_column(String(30), default="informal", nullable=False)
+    income_source: Mapped[str | None] = mapped_column(String(80), nullable=True)
     created_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
     created_at: Mapped[datetime] = mapped_column(
         DateTime, default=datetime.utcnow
@@ -97,6 +99,9 @@ class Contract(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     signature_data: Mapped[str | None] = mapped_column(Text, nullable=True)
+    finance_application_id: Mapped[int | None] = mapped_column(ForeignKey("finance_applications.id"), nullable=True)
+    amount: Mapped[float | None] = mapped_column(Float, nullable=True)
+    supplier: Mapped[str | None] = mapped_column(String(200), nullable=True)
 
 
 class StockOut(Base):
