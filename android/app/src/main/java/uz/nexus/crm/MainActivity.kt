@@ -2163,9 +2163,9 @@ fun CustomerForm(close: () -> Unit, save: (String, String, String, String, Strin
                             Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = CardSurface)) {
                                 Column(Modifier.padding(18.dp)) {
                                     Text("PASPORT", color = Green, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                    Text("$"+"{series}$passportNumber", color = PrimaryText, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                                    Text("Tug‘ilgan sana: $"+"birthDate", color = PrimaryText, modifier = Modifier.padding(top = 6.dp))
-                                    if (pinfl.isNotBlank()) Text("JSHSHIR: $"+"pinfl", color = PrimaryText, modifier = Modifier.padding(top = 6.dp))
+                                    Text("${series}${passportNumber}", color = PrimaryText, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                                    Text("Tug‘ilgan sana: $birthDate", color = PrimaryText, modifier = Modifier.padding(top = 6.dp))
+                                    if (pinfl.isNotBlank()) Text("JSHSHIR: $pinfl", color = PrimaryText, modifier = Modifier.padding(top = 6.dp))
                                     Divider(Modifier.padding(vertical = 12.dp))
                                     Text("MIJOZ", color = Green, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                     Text(name, color = PrimaryText, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
