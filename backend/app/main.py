@@ -637,6 +637,34 @@ def review_stock_out(item_id: int, data: schemas.RecordReview, db: Session = Dep
     item.signature_data = data.signature_data
     item.reviewed_by = manager.id
     item.reviewed_at = datetime.now(timezone.utc)
+
+    # Chiqim tasdiqlangach, shu shartnoma uchun fakturani avtomatik yaratamiz.
+    # Takroriy tasdiqlash yoki mavjud faktura dublikat yozuv chiqarmaydi.
+    if data.status == "approved":
+        existing_invoice = db.scalar(
+            select(models.Invoice.id)
+            .where(models.Invoice.contract_id == item.contract_id)
+            .limit(1)
+        )
+        if not existing_invoice:
+            contract = db.get(models.Contract, item.contract_id)
+            if contract and contract.supplier and contract.amount is not None:
+                invoice = models.Invoice(
+                    contract_id=contract.id,
+                    supplier=contract.supplier,
+                    amount=contract.amount,
+                    status="pending",
+                    created_by=manager.id,
+                )
+                db.add(invoice)
+                db.flush()
+                add_audit(
+                    db,
+                    manager.id,
+                    "invoice_auto_created",
+                    f"Faktura avtomatik yaratildi: {contract.contract_code}; summa: {contract.amount}",
+                )
+
     add_audit(db, manager.id, "stock_out_reviewed", f"Chiqim ID: {item.id}; status: {data.status}; izoh: {data.comment or ''}")
     db.commit()
     return {"id": item.id, "status": item.status}
