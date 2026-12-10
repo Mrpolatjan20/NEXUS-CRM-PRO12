@@ -1942,6 +1942,9 @@ fun FinanceApplicationRows(raw: String, session: Session, changed: () -> Unit) {
     val arr = remember(raw) { JSONArray(raw) }
     val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
+    var signingId by remember { mutableIntStateOf(0) }
+    var signingStatus by remember { mutableStateOf("approved") }
+    var showSignatureDialog by remember { mutableStateOf(false) }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp)) {
         if (arr.length() == 0) item { MessageCard("Hozircha arizalar yo‘q.") }
         items((0 until arr.length()).toList()) { i ->
@@ -1982,13 +1985,34 @@ fun FinanceApplicationRows(raw: String, session: Session, changed: () -> Unit) {
                     Button(onClick = { shareFinancePdf(context, o) }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Green)) { Text("PDF qilib ulashish") }
                     if (status == "pending" && (session.role == "manager" || session.role == "admin")) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = { scope.launch { try { api("PATCH", "/finance-applications/$id/review", session.token, JSONObject().put("status", "approved")); changed() } catch (_: Exception) { } } }, colors = ButtonDefaults.buttonColors(containerColor = Green)) { Text("Tasdiqlash") }
-                            OutlinedButton(onClick = { scope.launch { try { api("PATCH", "/finance-applications/$id/review", session.token, JSONObject().put("status", "rejected")); changed() } catch (_: Exception) { } } }) { Text("Rad etish") }
+                            Button(onClick = { signingId = id; signingStatus = "approved"; showSignatureDialog = true }, colors = ButtonDefaults.buttonColors(containerColor = Green)) { Text("✍ Imzo + tasdiqlash") }
+                            OutlinedButton(onClick = { signingId = id; signingStatus = "rejected"; showSignatureDialog = true }) { Text("Imzo + rad etish") }
                         }
                     }
                 }
             }
         }
+    }
+    if (showSignatureDialog) {
+        SignatureDialog(
+            title = "Moliyalashtirish arizasi bo‘yicha imzo",
+            onDismiss = { showSignatureDialog = false; signingId = 0 },
+            onConfirm = { signature ->
+                val id = signingId
+                val status = signingStatus
+                showSignatureDialog = false
+                signingId = 0
+                scope.launch {
+                    try {
+                        api("PATCH", "/finance-applications/$id/review", session.token,
+                            JSONObject().put("status", status).put("signature_data", signature))
+                        changed()
+                    } catch (e: Exception) {
+                        android.widget.Toast.makeText(context, e.message ?: "Arizani tasdiqlashda xato", android.widget.Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        )
     }
 }
 
