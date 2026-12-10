@@ -45,6 +45,8 @@ class CustomerCreate(BaseModel):
     photo_data: str | None = Field(default=None, max_length=200000)
     offer_accepted: bool = False
     personal_data_consent: bool = False
+    income_type: Literal["formal", "budget", "pensioner", "informal"]
+    income_source: str | None = None
 
 
 class CustomerOut(BaseModel):
@@ -58,6 +60,8 @@ class CustomerOut(BaseModel):
     photo_data: str | None = None
     offer_accepted: bool = False
     personal_data_consent: bool = False
+    income_type: str
+    income_source: str | None = None
     created_by: int
 
     model_config = ConfigDict(from_attributes=True)
@@ -91,6 +95,8 @@ class AdminPasswordReset(BaseModel):
 
 class ContractCreate(BaseModel):
     customer_id: int
+    finance_application_id: int
+    supplier: str = Field(min_length=2, max_length=200)
 
 
 class RecordReview(BaseModel):
