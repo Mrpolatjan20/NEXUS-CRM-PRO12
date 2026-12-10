@@ -1701,6 +1701,8 @@ private class FinanceProductDraft {
 fun FinanceApplicationForm(close: () -> Unit, save: (JSONObject) -> Unit) {
     var customerId by remember { mutableStateOf("") }
     var term by remember { mutableStateOf("12") }
+    var incomeType by remember { mutableStateOf("informal") }
+    var incomeExpanded by remember { mutableStateOf(false) }
     var guarantorName by remember { mutableStateOf("") }
     var guarantorPhone by remember { mutableStateOf("") }
     var guarantorPassport by remember { mutableStateOf("") }
@@ -1714,11 +1716,29 @@ fun FinanceApplicationForm(close: () -> Unit, save: (JSONObject) -> Unit) {
                     Spacer(Modifier.width(12.dp))
                     Column {
                         Text("Yangi ariza", color = Green, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                        Text("50% ustama + qo‘shimcha 5%", color = Color.Gray, fontSize = 12.sp)
+                        Text("Daromad turiga qarab limit va ustama hisoblanadi", color = Color.Gray, fontSize = 12.sp)
                     }
                 }
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                     OutlinedTextField(customerId, { customerId = it.filter(Char::isDigit) }, label = { Text("Mijoz ID raqami") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    Text("MIJOZ DAROMADI", color = Green, fontWeight = FontWeight.Bold)
+                    Box {
+                        OutlinedTextField(
+                            value = when(incomeType) { "budget" -> "Byudjet tashkiloti"; "formal" -> "Boshqa rasmiy daromad"; "pensioner" -> "Pensioner"; else -> "Norasmiy mijoz" },
+                            onValueChange = {},
+                            readOnly = true,
+                            label = { Text("Daromad turi") },
+                            modifier = Modifier.fillMaxWidth().clickable { incomeExpanded = true },
+                            trailingIcon = { Text("⌄") }
+                        )
+                        DropdownMenu(expanded = incomeExpanded, onDismissRequest = { incomeExpanded = false }) {
+                            listOf("informal" to "Norasmiy mijoz", "budget" to "Byudjet tashkiloti", "formal" to "Boshqa rasmiy daromad", "pensioner" to "Pensioner").forEach { option ->
+                                DropdownMenuItem(text = { Text(option.second) }, onClick = { incomeType = option.first; incomeExpanded = false })
+                            }
+                        }
+                    }
+                    val creditLimit = when(incomeType) { "budget" -> 25000000; "formal" -> 15000000; "pensioner" -> 10000000; else -> 4000000 }
+                    Text("Kredit limiti: " + String.format("%,d", creditLimit) + " so‘m", color = Green, fontWeight = FontWeight.SemiBold)
                     Text("TOVARLAR", color = Green, fontWeight = FontWeight.Bold)
                     products.forEachIndexed { index, item ->
                         Card(colors = CardDefaults.cardColors(containerColor = CardSurface), modifier = Modifier.fillMaxWidth()) {
@@ -1739,8 +1759,17 @@ fun FinanceApplicationForm(close: () -> Unit, save: (JSONObject) -> Unit) {
                     }
                     OutlinedButton(onClick = { if (products.size < 30) products.add(FinanceProductDraft()) }, modifier = Modifier.fillMaxWidth()) { Text("＋ Tovar qo‘shish") }
                     Text("SHARTLAR", color = Green, fontWeight = FontWeight.Bold)
-                    OutlinedTextField(term, { term = it.filter(Char::isDigit).take(2) }, label = { Text("Muddat (oy)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth(), singleLine = true)
-                    Text("50% ustama + 5% qo‘shimcha = 57,5%", color = Green, fontWeight = FontWeight.SemiBold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("3", "6", "12").forEach { month ->
+                            OutlinedButton(onClick = { term = month }, colors = ButtonDefaults.outlinedButtonColors(contentColor = Green)) { Text("$month oy") }
+                        }
+                    }
+                    val rate = when(term) { "3" -> 26; "6" -> 35; else -> if (incomeType == "informal") 50 else 42 }
+                    val basePreview = products.sumOf { (it.price.toDoubleOrNull() ?: 0.0) * (it.quantity.toIntOrNull() ?: 0) }
+                    val totalPreview = basePreview * (1 + rate / 100.0)
+                    Text("Ustama: $rate%", color = Green, fontWeight = FontWeight.SemiBold)
+                    Text("Jami: " + String.format("%,.0f", totalPreview) + " so‘m", color = Green, fontWeight = FontWeight.Bold)
+                    Text("Oylik to‘lov: " + if (term.toIntOrNull() != null) String.format("%,.0f", totalPreview / (term.toIntOrNull() ?: 1)) else "—" + " so‘m", color = PrimaryText)
                     Text("KAFIL (ixtiyoriy)", color = Green, fontWeight = FontWeight.Bold)
                     OutlinedTextField(guarantorName, { guarantorName = it }, label = { Text("Kafil F.I.Sh.") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                     OutlinedTextField(guarantorPhone, { guarantorPhone = it }, label = { Text("Kafil telefoni") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
@@ -1751,8 +1780,12 @@ fun FinanceApplicationForm(close: () -> Unit, save: (JSONObject) -> Unit) {
                     val cid = customerId.toIntOrNull()
                     val months = term.toIntOrNull()
                     val validProducts = products.all { it.name.trim().length >= 2 && (it.price.toDoubleOrNull() ?: 0.0) > 0 && (it.quantity.toIntOrNull() ?: 0) > 0 }
-                    if (cid == null || months == null || months !in 1..60 || !validProducts) {
-                        problem = "Mijoz ID va barcha tovarlarning nomi, narxi, miqdorini tekshiring."
+                    val creditLimitCheck = when(incomeType) { "budget" -> 25000000.0; "formal" -> 15000000.0; "pensioner" -> 10000000.0; else -> 4000000.0 }
+                    val enteredBase = products.sumOf { (it.price.toDoubleOrNull() ?: 0.0) * (it.quantity.toIntOrNull() ?: 0) }
+                    if (cid == null || months !in listOf(3, 6, 12) || !validProducts) {
+                        problem = "Mijoz ID, 3/6/12 oylik muddat va tovar ma’lumotlarini tekshiring."
+                    } else if (enteredBase > creditLimitCheck) {
+                        problem = "Tanlangan mijoz limiti oshib ketdi."
                     } else if (guarantorName.isNotBlank() && guarantorPhone.filter(Char::isDigit).length < 7) {
                         problem = "Kafil telefon raqamini to‘liq kiriting."
                     } else {
@@ -1762,7 +1795,7 @@ fun FinanceApplicationForm(close: () -> Unit, save: (JSONObject) -> Unit) {
                         }
                         val guarantors = JSONArray()
                         if (guarantorName.isNotBlank()) guarantors.put(JSONObject().put("full_name", guarantorName.trim()).put("phone", guarantorPhone.trim()).put("passport_number", guarantorPassport.trim()))
-                        save(JSONObject().put("customer_id", cid).put("term_months", months).put("products", productArray).put("guarantors", guarantors))
+                        save(JSONObject().put("customer_id", cid).put("income_type", incomeType).put("term_months", months).put("products", productArray).put("guarantors", guarantors))
                     }
                 }, modifier = Modifier.fillMaxWidth().padding(16.dp).height(52.dp), colors = ButtonDefaults.buttonColors(containerColor = Green)) { Text("Arizani yuborish") }
             }
@@ -1795,7 +1828,8 @@ fun FinanceApplicationRows(raw: String, session: Session, changed: () -> Unit) {
                         Text("Narxi: " + String.format("%,.0f", p.optDouble("line_total")) + " so‘m")
                     }
                     Text("Tovarlar jami: " + String.format("%,.0f", o.optDouble("base_amount")) + " so‘m")
-                    Text("Ustama: 50% + 5%")
+                    Text("Daromad turi: " + when(o.text("income_type")) { "budget" -> "Byudjet"; "formal" -> "Rasmiy"; "pensioner" -> "Pensioner"; else -> "Norasmiy" })
+                    Text("Ustama: " + o.optDouble("markup_percent") + "%")
                     Text("Muddat: " + o.optInt("term_months") + " oy")
                     Text("JAMI: " + String.format("%,.0f", o.optDouble("total_amount")) + " so‘m", color = Green, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
                     Text("Holat: " + when(status) { "approved" -> "Tasdiqlangan"; "rejected" -> "Rad etilgan"; else -> "Ko‘rib chiqilmoqda" }, color = if(status=="approved") Green else Color(0xFF9A6700), fontWeight = FontWeight.SemiBold)
@@ -1842,7 +1876,7 @@ private fun shareFinancePdf(context: android.content.Context, data: JSONObject) 
         line("Ariza № " + data.optInt("id"))
         line("Mijoz: " + data.optString("customer_name"))
         line("Tovarlar jami: " + String.format("%,.0f", data.optDouble("base_amount")) + " so‘m")
-        line("Ustama: 50% + qo‘shimcha 5%")
+        line("Ustama: " + data.optDouble("markup_percent") + "%")
         line("Muddat: " + data.optInt("term_months") + " oy")
         line("JAMI TO‘LOV: " + String.format("%,.0f", data.optDouble("total_amount")) + " so‘m", true)
         y += 12f
