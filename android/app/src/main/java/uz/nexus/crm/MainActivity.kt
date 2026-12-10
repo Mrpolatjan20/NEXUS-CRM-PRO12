@@ -84,8 +84,8 @@ private fun normalizePassportSeries(value: String): String =
         .joinToString("")
 
 private val darkMode = mutableStateOf(false)
-private val Green: Color get() = if (darkMode.value) Color(0xFF8AB4FF) else Color(0xFF0754C7)
-private val LightGreen: Color get() = if (darkMode.value) Color(0xFF101827) else Color(0xFFF1F6FF)
+private val Green: Color get() = if (darkMode.value) Color(0xFF8AB4FF) else Color(0xFF08A843)
+private val LightGreen: Color get() = if (darkMode.value) Color(0xFF101827) else Color(0xFFF4F4FC)
 private val CardSurface: Color get() = if (darkMode.value) Color(0xFF1B2638) else Color.White
 private val PrimaryText: Color get() = if (darkMode.value) Color(0xFFE8EEF8) else Color(0xFF10264D)
 private val SecondaryText: Color get() = if (darkMode.value) Color(0xFFB7C3D5) else Color(0xFF657594)
@@ -408,80 +408,210 @@ fun LoginScreen(onLogin: (Session) -> Unit) {
 @Composable
 fun MainDashboard(session: Session, logout: () -> Unit) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var page by remember { mutableStateOf("home") }
     var faceMessage by remember { mutableStateOf("") }
-    var menuExpanded by remember { mutableStateOf(false) }
+    var drawerOpen by remember { mutableStateOf(false) }
+    var showHelp by remember { mutableStateOf(false) }
     var selectedContractCode by remember { mutableStateOf("") }
     var selectedStockAmount by remember { mutableStateOf("") }
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
 
-    Column(Modifier.fillMaxSize().background(LightGreen)) {
-        Row(
-            Modifier.fillMaxWidth().background(Green).padding(horizontal = 10.dp, vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box {
-                Text("☰", color = Color.White, fontSize = 27.sp,
-                    modifier = Modifier.clickable { menuExpanded = true }.padding(8.dp))
-                DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                    DropdownMenuItem(
-                        text = { Text("Sozlamalar") },
-                        onClick = { menuExpanded = false; page = "settings" }
+    fun navigate(target: String) {
+        page = target
+        scope.launch { drawerState.close() }
+    }
+
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        gesturesEnabled = drawerState.isOpen,
+        drawerContent = {
+            ModalDrawerSheet(
+                modifier = Modifier.fillMaxHeight().width(310.dp),
+                drawerContainerColor = CardSurface
+            ) {
+                Column(Modifier.fillMaxWidth().background(Color(0xFFE8F8EE)).padding(horizontal = 18.dp, vertical = 28.dp)) {
+                    Box(
+                        Modifier.align(Alignment.CenterHorizontally).size(88.dp)
+                            .background(Color.White, androidx.compose.foundation.shape.CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("◎", color = Color(0xFF08B84A), fontSize = 52.sp)
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    Text(session.fullName.ifBlank { session.username }, color = Color(0xFF111111), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    Text(session.role.uppercase(), color = Color(0xFF555555), fontSize = 13.sp, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    Spacer(Modifier.height(10.dp))
+                    Text("Mrpolatjan CRM", color = Color(0xFF078D3B), fontWeight = FontWeight.Bold, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                }
+                Spacer(Modifier.height(12.dp))
+                @Composable
+                fun drawerItem(icon: String, title: String, target: String) {
+                    NavigationDrawerItem(
+                        icon = { Text(icon, fontSize = 20.sp) },
+                        label = { Text(title, fontSize = 15.sp, fontWeight = FontWeight.Medium) },
+                        selected = page == target,
+                        onClick = { navigate(target) },
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 3.dp),
+                        colors = NavigationDrawerItemDefaults.colors(
+                            selectedContainerColor = Color(0xFFE2F7E9),
+                            selectedIconColor = Color(0xFF08A843),
+                            selectedTextColor = Color(0xFF087B36),
+                            unselectedTextColor = PrimaryText
+                        )
                     )
-                    DropdownMenuItem(
-                        text = { Text("◉ Yuz orqali kirishni sozlash") },
-                        onClick = { menuExpanded = false; page = "face_settings" }
+                }
+                drawerItem("◉", "Mijozlar", "customers")
+                drawerItem("▣", "Shartnomalar", "contracts")
+                drawerItem("◇", "Chiqim tovar", "stock")
+                drawerItem("▤", "Fakturalar", "invoices")
+                drawerItem("▤", "So‘rovnoma", "workflow")
+                drawerItem("▥", "Mijoz tahlili va hisobotlar", "reports")
+                if (session.role == "admin") {
+                    drawerItem("♙", "Xodimlar", "employees")
+                    drawerItem("◷", "Faoliyat tarixi", "audit")
+                }
+                HorizontalDivider(Modifier.padding(horizontal = 18.dp, vertical = 8.dp), color = Color(0xFFE5E5E5))
+                drawerItem("☼", "Yuz orqali kirishni sozlash", "face_settings")
+                drawerItem("⚙", "Sozlamalar", "settings")
+                drawerItem("⇩", "Ilovani yangilash", "updates")
+                Spacer(Modifier.weight(1f))
+                NavigationDrawerItem(
+                    icon = { Text("⇥", color = Color(0xFFD9534F), fontSize = 20.sp) },
+                    label = { Text("Akkauntdan chiqish", color = Color(0xFFD9534F), fontWeight = FontWeight.SemiBold) },
+                    selected = false,
+                    onClick = { scope.launch { drawerState.close() }; logout() },
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp)
+                )
+                Text("Dastur versiyasi: 1.0.2", color = SecondaryText, fontSize = 12.sp, modifier = Modifier.fillMaxWidth().padding(bottom = 18.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            }
+        }
+    ) {
+        Column(Modifier.fillMaxSize().background(LightGreen)) {
+            Row(
+                Modifier.fillMaxWidth().height(62.dp).background(CardSurface).padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("☰", color = Color(0xFF111111), fontSize = 27.sp, modifier = Modifier.clickable { scope.launch { drawerState.open() } }.padding(7.dp))
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    Text("Mrpolatjan CRM", color = Color(0xFF08A843), fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Text("⌕", color = Color(0xFF111111), fontSize = 32.sp, modifier = Modifier.clickable { page = "search" }.padding(horizontal = 7.dp))
+            }
+
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                when (page) {
+                    "home" -> CRMHomeLanding(
+                        onSearch = { page = "search" },
+                        onCreate = { page = "workflow" },
+                        onHelp = { showHelp = true }
                     )
-                    DropdownMenuItem(
-                        text = { Text(if (darkMode.value) "☀ Kunduzgi rejim" else "☾ Qorong‘i rejim") },
-                        onClick = {
-                            darkMode.value = !darkMode.value
+                    "updates" -> UpdatePage { page = "home" }
+                    "settings" -> SettingsPage(
+                        dark = darkMode.value,
+                        onDarkChange = {
+                            darkMode.value = it
                             context.getSharedPreferences("nexus_settings", Context.MODE_PRIVATE)
-                                .edit().putBoolean("dark_mode", darkMode.value).apply()
-                            menuExpanded = false
-                        }
+                                .edit().putBoolean("dark_mode", it).apply()
+                        },
+                        back = { page = "home" }
                     )
-                    DropdownMenuItem(
-                        text = { Text("Bosh sahifa") },
-                        onClick = { menuExpanded = false; page = "home" }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Chiqish") },
-                        onClick = { menuExpanded = false; logout() }
+                    "workflow" -> SorovnomaPage(session = session, back = { page = "home" })
+                    "face_settings" -> FaceLoginSettingsPage(message = faceMessage, back = { page = "home" })
+                    else -> ApiPage(
+                        session = session,
+                        page = page,
+                        back = { page = "home" },
+                        selectedContractCode = selectedContractCode,
+                        onOpenStock = { code -> selectedContractCode = code; page = "stock" },
+                        onOpenInvoice = { code, amount -> selectedContractCode = code; selectedStockAmount = amount; page = "invoices" },
+                        selectedStockAmount = selectedStockAmount,
+                        onContractCreated = { code -> selectedContractCode = code; page = "contracts" }
                     )
                 }
             }
-            Column(Modifier.weight(1f)) {
-                Text("NEXUS CRM", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 19.sp)
-                Text(session.fullName + " • " + session.role, color = Color.White, fontSize = 11.sp)
+
+            Surface(color = CardSurface, shadowElevation = 8.dp) {
+                Row(
+                    Modifier.fillMaxWidth().height(76.dp).padding(horizontal = 4.dp, vertical = 5.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    BottomCrmTab("♙", "Mijozlar", page in listOf("home", "customers", "search")) { page = "customers" }
+                    BottomCrmTab("▣", "Shartnomalar", page == "contracts") { page = "contracts" }
+                    BottomCrmTab("◇", "Chiqim tovar", page == "stock") { page = "stock" }
+                    BottomCrmTab("▤", "Fakturalar", page == "invoices") { page = "invoices" }
+                }
             }
         }
-        when (page) {
-            "home" -> HomePage { page = it }
-            "updates" -> UpdatePage { page = "home" }
-            "settings" -> SettingsPage(
-                dark = darkMode.value,
-                onDarkChange = {
-                    darkMode.value = it
-                    context.getSharedPreferences("nexus_settings", Context.MODE_PRIVATE)
-                        .edit().putBoolean("dark_mode", it).apply()
-                },
-                back = { page = "home" }
-            )
-            "workflow" -> SorovnomaPage(session = session, back = { page = "home" })
-            "face_settings" -> FaceLoginSettingsPage(
-                message = faceMessage,
-                back = { page = "home" }
-            )
-            else -> ApiPage(
-                session = session,
-                page = page,
-                back = { page = "home" },
-                selectedContractCode = selectedContractCode,
-                onOpenStock = { code -> selectedContractCode = code; page = "stock" },
-                onOpenInvoice = { code, amount -> selectedContractCode = code; selectedStockAmount = amount; page = "invoices" },
-                selectedStockAmount = selectedStockAmount,
-                onContractCreated = { code -> selectedContractCode = code; page = "contracts" }
-            )
+    }
+
+    if (showHelp) {
+        AlertDialog(
+            onDismissRequest = { showHelp = false },
+            title = { Text("Yordam") },
+            text = { Text("Tizimdan foydalanish bo‘yicha yordam uchun administratorga murojaat qiling.") },
+            confirmButton = { TextButton(onClick = { showHelp = false }) { Text("Yopish") } }
+        )
+    }
+}
+
+@Composable
+private fun BottomCrmTab(icon: String, label: String, selected: Boolean, onClick: () -> Unit) {
+    val active = Color(0xFF08A843)
+    Column(
+        Modifier.widthIn(min = 72.dp).clickable(onClick = onClick).padding(horizontal = 4.dp, vertical = 3.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Box(
+            Modifier.size(width = 82.dp, height = 38.dp)
+                .clip(RoundedCornerShape(22.dp))
+                .background(if (selected) Color(0xFFE1F7E9) else Color.Transparent),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(icon, color = if (selected) active else Color(0xFF999999), fontSize = 25.sp)
+        }
+        Text(label, color = if (selected) active else Color(0xFF999999), fontSize = 10.sp, maxLines = 1, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
+    }
+}
+
+@Composable
+private fun CRMHomeLanding(onSearch: () -> Unit, onCreate: () -> Unit, onHelp: () -> Unit) {
+    Box(Modifier.fillMaxSize()) {
+        Column(
+            Modifier.fillMaxWidth().align(Alignment.Center).padding(horizontal = 26.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Box(
+                Modifier.size(150.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                    .background(Color(0xFFEAEAF0)).clickable(onClick = onSearch),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("⌕", color = Color(0xFF858B87), fontSize = 76.sp)
+            }
+            Spacer(Modifier.height(24.dp))
+            Text("Mijoz qidiring", color = Color(0xFF242424), fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(12.dp))
+            Text("Mijozni topish uchun yuqoridagi qidiruvdan foydalaning", color = Color(0xFF8A8F8B), fontSize = 15.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, lineHeight = 23.sp)
+        }
+        Column(
+            Modifier.align(Alignment.BottomEnd).padding(end = 22.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            FloatingActionButton(
+                onClick = onHelp,
+                containerColor = Color(0xFF08B84A),
+                contentColor = Color.White,
+                shape = androidx.compose.foundation.shape.CircleShape
+            ) { Text("?", fontSize = 27.sp, fontWeight = FontWeight.Medium) }
+            FloatingActionButton(
+                onClick = onCreate,
+                containerColor = Color(0xFF08B84A),
+                contentColor = Color.White,
+                shape = androidx.compose.foundation.shape.CircleShape
+            ) { Text("+", fontSize = 34.sp, fontWeight = FontWeight.Light) }
         }
     }
 }
