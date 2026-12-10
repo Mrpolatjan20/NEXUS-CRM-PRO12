@@ -1732,6 +1732,16 @@ fun FinanceApplicationForm(session: Session, close: () -> Unit, save: (JSONObjec
     var guarantorPassport by remember { mutableStateOf("") }
     var problem by remember { mutableStateOf("") }
     val products = remember { mutableStateListOf(FinanceProductDraft()) }
+    var supplierRows by remember { mutableStateOf(JSONArray()) }
+    var catalogRows by remember { mutableStateOf(JSONArray()) }
+    var supplierExpanded by remember { mutableStateOf(-1) }
+    var categoryExpanded by remember { mutableStateOf(-1) }
+    var modelExpanded by remember { mutableStateOf(-1) }
+    LaunchedEffect(session.token) {
+        try { supplierRows = JSONArray(api("GET", "/suppliers", session.token)) } catch (_: Exception) { supplierRows = JSONArray() }
+        try { catalogRows = JSONObject(api("GET", "/catalog", session.token)).optJSONArray("items") ?: JSONArray() } catch (_: Exception) { catalogRows = JSONArray() }
+    }
+    val categories = listOf("Smartfonlar", "Maishiy texnikalar", "Qurilish mahsulotlari", "Qurilish uskunalari")
     Dialog(onDismissRequest = close, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize(), color = LightGreen) {
             Column(Modifier.fillMaxSize()) {
@@ -1771,9 +1781,32 @@ fun FinanceApplicationForm(session: Session, close: () -> Unit, save: (JSONObjec
                                     Text("Tovar " + (index + 1), Modifier.weight(1f), color = Green, fontWeight = FontWeight.Bold)
                                     if (products.size > 1) Text("O‘chirish", color = Color.Red, modifier = Modifier.clickable { products.removeAt(index) })
                                 }
-                                OutlinedTextField(item.name, { item.name = it }, label = { Text("Tovar nomi") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                                OutlinedTextField(item.category, { item.category = it }, label = { Text("Kategoriya") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                                OutlinedTextField(item.supplier, { item.supplier = it }, label = { Text("Ta’minotchi") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                                Box {
+                                    OutlinedTextField(item.supplier, {}, label = { Text("Ta’minotchi") }, modifier = Modifier.fillMaxWidth().clickable { supplierExpanded = index }, readOnly = true, trailingIcon = { Text("⌄") })
+                                    DropdownMenu(expanded = supplierExpanded == index, onDismissRequest = { supplierExpanded = -1 }) {
+                                        for (s in 0 until supplierRows.length()) {
+                                            val supplierItem = supplierRows.getJSONObject(s)
+                                            DropdownMenuItem(text = { Text(supplierItem.optString("name")) }, onClick = { item.supplier = supplierItem.optString("name"); supplierExpanded = -1 })
+                                        }
+                                        if (supplierRows.length() == 0) DropdownMenuItem(text = { Text("Avval admin ta’minotchi yaratsin") }, onClick = { supplierExpanded = -1 })
+                                    }
+                                }
+                                Box {
+                                    OutlinedTextField(item.category, {}, label = { Text("Kategoriya") }, modifier = Modifier.fillMaxWidth().clickable { categoryExpanded = index }, readOnly = true, trailingIcon = { Text("⌄") })
+                                    DropdownMenu(expanded = categoryExpanded == index, onDismissRequest = { categoryExpanded = -1 }) {
+                                        categories.forEach { cat -> DropdownMenuItem(text = { Text(cat) }, onClick = { item.category = cat; item.name = ""; categoryExpanded = -1 }) }
+                                    }
+                                }
+                                Box {
+                                    OutlinedTextField(item.name, { item.name = it; modelExpanded = index }, label = { Text("Mahsulot modelini qidiring") }, placeholder = { Text("Model yoki brend nomi") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                                    val matches = (0 until catalogRows.length()).map { catalogRows.getJSONObject(it) }.filter { p ->
+                                        (item.category.isBlank() || p.optString("category") == item.category) &&
+                                        (item.name.isBlank() || p.optString("name").contains(item.name, ignoreCase = true))
+                                    }.take(30)
+                                    DropdownMenu(expanded = modelExpanded == index && matches.isNotEmpty(), onDismissRequest = { modelExpanded = -1 }) {
+                                        matches.forEach { p -> DropdownMenuItem(text = { Text(p.optString("name")) }, onClick = { item.name = p.optString("name"); item.category = p.optString("category"); modelExpanded = -1 }) }
+                                    }
+                                }
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     OutlinedTextField(item.price, { item.price = it.filter(Char::isDigit) }, label = { Text("Narxi (UZS)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1.4f), singleLine = true)
                                     OutlinedTextField(item.quantity, { item.quantity = it.filter(Char::isDigit) }, label = { Text("Miqdori") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(0.7f), singleLine = true)
@@ -1803,11 +1836,11 @@ fun FinanceApplicationForm(session: Session, close: () -> Unit, save: (JSONObjec
                 Button(onClick = {
                     val cid = customerId.toIntOrNull()
                     val months = term.toIntOrNull()
-                    val validProducts = products.all { it.name.trim().length >= 2 && (it.price.toDoubleOrNull() ?: 0.0) > 0 && (it.quantity.toIntOrNull() ?: 0) > 0 }
+                    val validProducts = products.all { it.name.trim().length >= 2 && it.category.isNotBlank() && it.supplier.isNotBlank() && (it.price.toDoubleOrNull() ?: 0.0) > 0 && (it.quantity.toIntOrNull() ?: 0) > 0 }
                     val creditLimitCheck = when(incomeType) { "budget" -> 25000000.0; "formal" -> 15000000.0; "pensioner" -> 10000000.0; else -> 4000000.0 }
                     val enteredBase = products.sumOf { (it.price.toDoubleOrNull() ?: 0.0) * (it.quantity.toIntOrNull() ?: 0) }
                     if (cid == null || months == null || months !in listOf(3, 6, 12) || !validProducts) {
-                        problem = "Mijoz ID, 3/6/12 oylik muddat va tovar ma’lumotlarini tekshiring."
+                        problem = "Mijoz, ta’minotchi, kategoriya, katalog mahsuloti, narx, miqdor va 3/6/12 oylik muddatni tekshiring."
                     } else if (enteredBase > creditLimitCheck) {
                         problem = "Tanlangan mijoz limiti oshib ketdi."
                     } else if (guarantorName.isNotBlank() && guarantorPhone.filter(Char::isDigit).length < 7) {
