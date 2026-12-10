@@ -1769,7 +1769,7 @@ fun FinanceApplicationForm(close: () -> Unit, save: (JSONObject) -> Unit) {
                     val totalPreview = basePreview * (1 + rate / 100.0)
                     Text("Ustama: $rate%", color = Green, fontWeight = FontWeight.SemiBold)
                     Text("Jami: " + String.format("%,.0f", totalPreview) + " so‘m", color = Green, fontWeight = FontWeight.Bold)
-                    Text("Oylik to‘lov: " + if (term.toIntOrNull() != null) String.format("%,.0f", totalPreview / (term.toIntOrNull() ?: 1)) else "—" + " so‘m", color = PrimaryText)
+                    Text("Oylik to‘lov: " + (if (term.toIntOrNull() != null) String.format("%,.0f", totalPreview / (term.toIntOrNull() ?: 1)) else "—") + " so‘m", color = PrimaryText)
                     Text("KAFIL (ixtiyoriy)", color = Green, fontWeight = FontWeight.Bold)
                     OutlinedTextField(guarantorName, { guarantorName = it }, label = { Text("Kafil F.I.Sh.") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                     OutlinedTextField(guarantorPhone, { guarantorPhone = it }, label = { Text("Kafil telefoni") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
@@ -1782,7 +1782,7 @@ fun FinanceApplicationForm(close: () -> Unit, save: (JSONObject) -> Unit) {
                     val validProducts = products.all { it.name.trim().length >= 2 && (it.price.toDoubleOrNull() ?: 0.0) > 0 && (it.quantity.toIntOrNull() ?: 0) > 0 }
                     val creditLimitCheck = when(incomeType) { "budget" -> 25000000.0; "formal" -> 15000000.0; "pensioner" -> 10000000.0; else -> 4000000.0 }
                     val enteredBase = products.sumOf { (it.price.toDoubleOrNull() ?: 0.0) * (it.quantity.toIntOrNull() ?: 0) }
-                    if (cid == null || months !in listOf(3, 6, 12) || !validProducts) {
+                    if (cid == null || months == null || months !in listOf(3, 6, 12) || !validProducts) {
                         problem = "Mijoz ID, 3/6/12 oylik muddat va tovar ma’lumotlarini tekshiring."
                     } else if (enteredBase > creditLimitCheck) {
                         problem = "Tanlangan mijoz limiti oshib ketdi."
