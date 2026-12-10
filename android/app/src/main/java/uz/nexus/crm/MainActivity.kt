@@ -467,6 +467,7 @@ fun MainDashboard(session: Session, logout: () -> Unit) {
                 back = { page = "home" }
             )
             "workflow" -> SorovnomaPage(session = session, back = { page = "home" })
+            "scoring" -> ScoringPage(back = { page = "home" })
             "face_settings" -> FaceLoginSettingsPage(
                 message = faceMessage,
                 back = { page = "home" }
@@ -708,6 +709,7 @@ fun UpdatePage(back: () -> Unit) {
 @Composable
 fun HomePage(open: (String) -> Unit) {
     val menu = listOf(
+        "scoring" to "Avtomatik skoring",
         "workflow" to "So‘rovnoma",
         "applications" to "Moliyalashtirish arizalari",
         "employees" to "Xodimlar",
@@ -728,6 +730,7 @@ fun HomePage(open: (String) -> Unit) {
                 Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         when (item.first) {
+                            "scoring" -> "📈"
                             "workflow" -> "📝"
                             "applications" -> "📋"
                             "employees" -> "👨‍💼"
