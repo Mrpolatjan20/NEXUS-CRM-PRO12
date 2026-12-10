@@ -13,8 +13,8 @@ android {
         applicationId = "uz.nexus.crm"
         minSdk = 26
         targetSdk = 35
-        versionCode = (project.findProperty("VERSION_CODE") as String?)?.toInt() ?: 4
-        versionName = project.findProperty("VERSION_NAME") as String? ?: "1.0.3"
+        versionCode = (project.findProperty("VERSION_CODE") as String?)?.toInt() ?: 12
+        versionName = project.findProperty("VERSION_NAME") as String? ?: "2.0.3"
     }
 
     signingConfigs {
