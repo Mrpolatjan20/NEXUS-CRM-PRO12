@@ -1076,7 +1076,7 @@ fun SorovnomaPage(session: Session, back: () -> Unit) {
                                 try {
                                     val guarantors = JSONArray()
                                     if (guarantorName.isNotBlank()) guarantors.put(JSONObject().put("full_name", guarantorName.trim()).put("phone", guarantorPhone.trim()).put("passport_number", guarantorPassport.trim()))
-                                    val financeBody = JSONObject().put("customer_id", customerId).put("income_type", incomeType).put("term_months", term).put("products", JSONArray().put(JSONObject().put("name", productName.trim()).put("category", category).put("supplier", supplier.trim()).put("unit_price", price.toDouble()).put("quantity", quantity.toInt()))).put("guarantors", guarantors)
+                                    val financeBody = JSONObject().put("customer_id", customerId).put("income_type", incomeType).put("term_months", term).put("payment_day", paymentDay.toInt()).put("products", JSONArray().put(JSONObject().put("name", productName.trim()).put("category", category).put("supplier", supplier.trim()).put("unit_price", price.toDouble()).put("quantity", quantity.toInt()))).put("guarantors", guarantors)
                                     val finance = JSONObject(api("POST", "/finance-applications", session.token, financeBody))
                                     val financeId = finance.optInt("id")
                                     if (financeId <= 0) throw Exception("Moliyalashtirish ID raqami qaytmadi")
@@ -1143,9 +1143,7 @@ fun ApiPage(session: Session, page: String, back: () -> Unit, selectedContractCo
                 "employees" -> api("GET", "/users", session.token)
                 "suppliers" -> api("GET", "/suppliers", session.token)
                 "audit" -> api("GET", "/audit", session.token)
-                "reports" -> JSONObject()
-                    .put("customers", JSONArray(api("GET", "/customers", session.token)))
-                    .put("applications", JSONArray(api("GET", "/applications", session.token))).toString()
+                "reports" -> api("GET", "/reports/summary", session.token)
                 "contracts" -> api("GET", "/contracts", session.token)
                 "stock" -> api("GET", "/stock-outs", session.token)
                 "invoices" -> api("GET", "/invoices", session.token)
@@ -1772,6 +1770,7 @@ fun FinanceApplicationForm(session: Session, close: () -> Unit, save: (JSONObjec
     val scope = rememberCoroutineScope()
     var customerId by remember { mutableStateOf("") }
     var term by remember { mutableStateOf("12") }
+    var paymentDay by remember { mutableStateOf("1") }
     var incomeType by remember { mutableStateOf("informal") }
     var incomeExpanded by remember { mutableStateOf(false) }
     var guarantorName by remember { mutableStateOf("") }
@@ -1891,6 +1890,7 @@ fun FinanceApplicationForm(session: Session, close: () -> Unit, save: (JSONObjec
                     }
                     OutlinedButton(onClick = { if (products.size < 30) products.add(FinanceProductDraft()) }, modifier = Modifier.fillMaxWidth()) { Text("＋ Tovar qo‘shish") }
                     Text("SHARTLAR", color = Green, fontWeight = FontWeight.Bold)
+                    OutlinedTextField(paymentDay, { paymentDay = it.filter(Char::isDigit).take(2) }, label = { Text("Har oy to‘lov kuni (1–28)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth(), singleLine = true)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf("3", "6", "12").forEach { month ->
                             OutlinedButton(onClick = { term = month }, colors = ButtonDefaults.outlinedButtonColors(contentColor = Green)) { Text("$month oy") }
@@ -1916,6 +1916,8 @@ fun FinanceApplicationForm(session: Session, close: () -> Unit, save: (JSONObjec
                     val enteredBase = products.sumOf { (it.price.toDoubleOrNull() ?: 0.0) * (it.quantity.toIntOrNull() ?: 0) }
                     if (cid == null || months == null || months !in listOf(3, 6, 12) || !validProducts) {
                         problem = "Mijoz, ta’minotchi, kategoriya, katalog mahsuloti, narx, miqdor va 3/6/12 oylik muddatni tekshiring."
+                    } else if ((paymentDay.toIntOrNull() ?: 0) !in 1..28) {
+                        problem = "To‘lov kunini 1 dan 28 gacha tanlang."
                     } else if (enteredBase > creditLimitCheck) {
                         problem = "Tanlangan mijoz limiti oshib ketdi."
                     } else if (guarantorName.isNotBlank() && guarantorPhone.filter(Char::isDigit).length < 7) {
@@ -1927,7 +1929,7 @@ fun FinanceApplicationForm(session: Session, close: () -> Unit, save: (JSONObjec
                         }
                         val guarantors = JSONArray()
                         if (guarantorName.isNotBlank()) guarantors.put(JSONObject().put("full_name", guarantorName.trim()).put("phone", guarantorPhone.trim()).put("passport_number", guarantorPassport.trim()))
-                        save(JSONObject().put("customer_id", cid).put("income_type", incomeType).put("term_months", months).put("products", productArray).put("guarantors", guarantors))
+                        save(JSONObject().put("customer_id", cid).put("income_type", incomeType).put("term_months", months).put("payment_day", paymentDay.toInt()).put("products", productArray).put("guarantors", guarantors))
                     }
                 }, modifier = Modifier.fillMaxWidth().padding(16.dp).height(52.dp), colors = ButtonDefaults.buttonColors(containerColor = Green)) { Text("Arizani yuborish") }
             }
@@ -2187,24 +2189,15 @@ fun AuditRows(raw: String) {
 @Composable
 fun ReportRows(raw: String) {
     val obj = remember(raw) { JSONObject(raw) }
-    val customers = obj.optJSONArray("customers") ?: JSONArray()
-    val apps = obj.optJSONArray("applications") ?: JSONArray()
-    var pending = 0
-    var approved = 0
-    var rejected = 0
-    for (i in 0 until apps.length()) {
-        when (apps.getJSONObject(i).text("status")) {
-            "pending" -> pending++
-            "approved" -> approved++
-            "rejected" -> rejected++
-        }
-    }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        ReportTile("Jami mijozlar", customers.length())
-        ReportTile("Jami arizalar", apps.length())
-        ReportTile("Jarayonda", pending)
-        ReportTile("Tasdiqlangan", approved)
-        ReportTile("Rad etilgan", rejected)
+        ReportTile("Jami mijozlar", obj.optInt("customers"))
+        ReportTile("Jami moliyalashtirish arizalari", obj.optInt("finance_applications"))
+        ReportTile("Jarayonda", obj.optInt("pending_applications"))
+        ReportTile("Tasdiqlangan", obj.optInt("approved_applications"))
+        ReportTile("Rad etilgan", obj.optInt("rejected_applications"))
+        ReportTile("Shartnomalar", obj.optInt("contracts"))
+        ReportTile("Chiqim yozuvlari", obj.optInt("stock_outs"))
+        ReportTile("Fakturalar", obj.optInt("invoices"))
     }
 }
 
