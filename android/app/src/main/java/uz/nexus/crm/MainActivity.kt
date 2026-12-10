@@ -894,172 +894,193 @@ fun HomePage(open: (String) -> Unit) {
 @Composable
 fun SorovnomaPage(session: Session, back: () -> Unit) {
     val scope = rememberCoroutineScope()
+    var stage by remember { mutableIntStateOf(0) }
     var fullName by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
     var address by remember { mutableStateOf("") }
-    var pinfl by remember { mutableStateOf("") }
     var passport by remember { mutableStateOf("") }
-    var offer by remember { mutableStateOf(false) }
-    var consent by remember { mutableStateOf(false) }
+    var birthYear by remember { mutableStateOf("") }
+    var pinfl by remember { mutableStateOf("") }
+    var incomeType by remember { mutableStateOf("") }
+    var incomeSource by remember { mutableStateOf("") }
     var customerId by remember { mutableIntStateOf(0) }
     var contractCode by remember { mutableStateOf("") }
-    var contractStatus by remember { mutableStateOf("") }
-    var stockAmount by remember { mutableStateOf("") }
-    var stockStatus by remember { mutableStateOf("") }
+    var productName by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf("«К» Смартфонлар") }
     var supplier by remember { mutableStateOf("") }
-    var invoiceAmount by remember { mutableStateOf("") }
-    var invoiceStatus by remember { mutableStateOf("") }
+    var price by remember { mutableStateOf("") }
+    var term by remember { mutableIntStateOf(12) }
+    var paymentDay by remember { mutableStateOf("1") }
+    var guarantorName by remember { mutableStateOf("") }
+    var guarantorPhone by remember { mutableStateOf("") }
+    var guarantorPassport by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
-    var refresh by remember { mutableIntStateOf(0) }
-
-    LaunchedEffect(refresh, contractCode) {
-        if (contractCode.isNotBlank()) {
-            try {
-                val contracts = JSONArray(api("GET", "/contracts", session.token))
-                for (i in 0 until contracts.length()) {
-                    val item = contracts.getJSONObject(i)
-                    if (item.optString("contract_code") == contractCode) contractStatus = item.optString("status")
-                }
-                val stocks = JSONArray(api("GET", "/stock-outs", session.token))
-                for (i in 0 until stocks.length()) {
-                    val item = stocks.getJSONObject(i)
-                    if (item.optString("contract_code") == contractCode) stockStatus = item.optString("status")
-                }
-                val invoices = JSONArray(api("GET", "/invoices", session.token))
-                for (i in 0 until invoices.length()) {
-                    val item = invoices.getJSONObject(i)
-                    if (item.optString("contract_code") == contractCode) invoiceStatus = item.optString("status")
-                }
-            } catch (e: Exception) { message = e.message ?: "Holatlarni yuklashda xato" }
-        }
-    }
-
+    var contractTab by remember { mutableStateOf("Tovarlar") }
+    var showCategoryMenu by remember { mutableStateOf(false) }
+    var offer by remember { mutableStateOf(false) }
+    var consent by remember { mutableStateOf(false) }
+    val incomeOptions = listOf("formal" to "Rasmiy", "budget" to "Byudjet", "pensioner" to "Pensioner", "informal" to "Norasmiy daromad egasi")
+    val creditLimit = when (incomeType) { "budget" -> 25000000; "formal" -> 15000000; "pensioner" -> 10000000; else -> 4000000 }
+    val markup = when (term) { 3 -> 26; 6 -> 35; else -> if (incomeType == "informal") 50 else 42 }
+    val base = price.toDoubleOrNull() ?: 0.0
+    val total = base * (1 + markup / 100.0)
+    val money: (Double) -> String = { String.format("%,.0f", it) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("‹ Orqaga", color = Green, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { back() }.padding(8.dp))
-            Text("So‘rovnoma", color = Green, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.weight(1f))
-            Text("↻", color = Green, fontSize = 22.sp, modifier = Modifier.clickable { refresh++ }.padding(8.dp))
+            Column(Modifier.weight(1f)) { Text("Mijoz anketasi", color = Green, fontSize = 21.sp, fontWeight = FontWeight.Bold); Text("Bosqich " + (stage + 1) + " / 3", color = SecondaryText, fontSize = 12.sp) }
         }
-        Text("Mijoz → Shartnoma → Chiqim → Faktura — hammasi bitta oynada.", color = SecondaryText, fontSize = 12.sp)
-
-        Card(colors = CardDefaults.cardColors(containerColor = CardSurface), shape = RoundedCornerShape(16.dp)) {
-            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("1. MIJOZ", color = Green, fontWeight = FontWeight.Bold)
-                OutlinedTextField(fullName, { fullName = it }, label = { Text("F.I.Sh.") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                OutlinedTextField(phone, { phone = it }, label = { Text("Telefon raqami") }, modifier = Modifier.fillMaxWidth(), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone))
-                OutlinedTextField(address, { address = it }, label = { Text("Manzil") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(passport, { passport = it.uppercase().take(9) }, label = { Text("Pasport (AA1234567)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                OutlinedTextField(pinfl, { pinfl = it.filter(Char::isDigit).take(14) }, label = { Text("JSHSHIR (14 raqam)") }, modifier = Modifier.fillMaxWidth(), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-                Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(checked = offer, onCheckedChange = { offer = it }); Text("Ommaviy oferta shartlariga roziman", color = PrimaryText, fontSize = 12.sp) }
-                Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(checked = consent, onCheckedChange = { consent = it }); Text("Shaxsiy ma’lumotlarni qayta ishlashga roziman", color = PrimaryText, fontSize = 12.sp) }
-                if (customerId > 0) Text("Mijoz saqlandi. ID: $customerId", color = Green, fontWeight = FontWeight.Bold)
-                Button(enabled = !busy && customerId == 0, onClick = {
-                    if (fullName.trim().length < 2 || phone.filter(Char::isDigit).length < 7 || !offer || !consent) {
-                        message = "F.I.Sh., telefon va ikkala rozilikni to‘ldiring."
-                    } else if (pinfl.isNotBlank() && pinfl.length != 14) {
-                        message = "JSHSHIR 14 ta raqam bo‘lishi kerak."
-                    } else if (passport.isNotBlank() && !Regex("^[A-Z]{2}[0-9]{7}$").matches(passport)) {
-                        message = "Pasport AA1234567 ko‘rinishida bo‘lsin."
-                    } else {
-                        busy = true
-                        scope.launch {
-                            try {
-                                val body = JSONObject().put("full_name", fullName.trim()).put("phone", phone.trim())
-                                    .put("address", if (address.isBlank()) JSONObject.NULL else address.trim())
-                                    .put("passport_number", if (passport.isBlank()) JSONObject.NULL else passport)
-                                    .put("pinfl", if (pinfl.isBlank()) JSONObject.NULL else pinfl)
-                                    .put("offer_accepted", offer).put("personal_data_consent", consent)
-                                val result = JSONObject(api("POST", "/customers", session.token, body))
-                                customerId = result.optInt("id")
-                                if (customerId <= 0) throw Exception("Server mijoz ID raqamini qaytarmadi")
-                                message = "Mijoz muvaffaqiyatli saqlandi."
-                            } catch (e: Exception) { message = e.message ?: "Mijoz saqlanmadi" }
-                            finally { busy = false }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("Mijoz", "Shartnoma", "Yakun").forEachIndexed { index, label ->
+                Box(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(if (stage == index) Green else CardSurface).clickable(enabled = index <= stage && !busy) { stage = index }.padding(vertical = 11.dp), contentAlignment = Alignment.Center) {
+                    Text(label, color = if (stage == index) Color.White else SecondaryText, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                }
+            }
+        }
+        if (stage == 0) {
+            Card(colors = CardDefaults.cardColors(containerColor = CardSurface), shape = RoundedCornerShape(16.dp)) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Text("MIJOZ MA’LUMOTLARI", color = Green, fontWeight = FontWeight.Bold)
+                    OutlinedTextField(fullName, { fullName = it }, label = { Text("F.I.Sh.") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    OutlinedTextField(passport, { passport = it.uppercase().filter { ch -> ch.isLetterOrDigit() }.take(9) }, label = { Text("Pasport seriya va raqami") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    OutlinedTextField(birthYear, { birthYear = it.filter(Char::isDigit).take(4) }, label = { Text("Tug‘ilgan yil") }, modifier = Modifier.fillMaxWidth(), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                    OutlinedTextField(pinfl, { pinfl = it.filter(Char::isDigit).take(14) }, label = { Text("JSHSHIR (14 raqam)") }, modifier = Modifier.fillMaxWidth(), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                    OutlinedTextField(phone, { phone = it }, label = { Text("Telefon raqami") }, modifier = Modifier.fillMaxWidth(), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone))
+                    OutlinedTextField(address, { address = it }, label = { Text("Yashash manzili") }, modifier = Modifier.fillMaxWidth())
+                    Divider()
+                    Text("ISH JOYI VA DAROMAD KATEGORIYASI", color = Green, fontWeight = FontWeight.Bold)
+                    Text("Quyidagi 4 kategoriyadan bittasini tanlash majburiy.", color = SecondaryText, fontSize = 12.sp)
+                    incomeOptions.forEach { option ->
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (incomeType == option.first) Green.copy(alpha = 0.12f) else LightGreen).clickable { incomeType = option.first; incomeSource = "" }.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(selected = incomeType == option.first, onClick = { incomeType = option.first; incomeSource = "" })
+                            Text(option.second, color = PrimaryText, fontWeight = FontWeight.SemiBold)
                         }
                     }
-                }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Green)) { Text("MIJOZNI SAQLASH") }
-            }
-        }
-
-        Card(colors = CardDefaults.cardColors(containerColor = CardSurface), shape = RoundedCornerShape(16.dp)) {
-            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("2. SHARTNOMA", color = Green, fontWeight = FontWeight.Bold)
-                Text(if (contractCode.isBlank()) "Mijoz saqlangach shartnoma so‘rovi yuboriladi." else "Shartnoma: $contractCode • Holat: $contractStatus", color = SecondaryText)
-                Button(enabled = customerId > 0 && contractCode.isBlank() && !busy, onClick = {
-                    busy = true
-                    scope.launch {
-                        try {
-                            val result = JSONObject(api("POST", "/contracts", session.token, JSONObject().put("customer_id", customerId)))
-                            contractCode = result.optString("contract_code")
-                            contractStatus = result.optString("status")
-                            if (contractCode.isBlank()) throw Exception("Shartnoma kodi qaytmadi")
-                            message = "Shartnoma so‘rovi yuborildi. Tasdiqni kuting."
-                            refresh++
-                        } catch (e: Exception) { message = e.message ?: "Shartnoma yaratilmadi" }
-                        finally { busy = false }
-                    }
-                }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Green)) { Text("SHARTNOMA SO‘ROVINI YUBORISH") }
-            }
-        }
-
-        Card(colors = CardDefaults.cardColors(containerColor = CardSurface), shape = RoundedCornerShape(16.dp)) {
-            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("3. CHIQIM", color = Green, fontWeight = FontWeight.Bold)
-                Text("Shartnoma holati: " + contractStatus.ifBlank { "—" }, color = SecondaryText)
-                OutlinedTextField(stockAmount, { stockAmount = it.filter { c -> c.isDigit() || c == '.' } }, label = { Text("Chiqim summasi (UZS)") }, modifier = Modifier.fillMaxWidth(), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-                if (stockStatus.isNotBlank()) Text("Chiqim holati: $stockStatus", color = Green)
-                Button(enabled = contractCode.isNotBlank() && contractStatus == "approved" && stockStatus.isBlank() && !busy, onClick = {
-                    val amount = stockAmount.toDoubleOrNull()
-                    if (amount == null || amount <= 0) message = "Chiqim summasini to‘g‘ri kiriting."
-                    else {
-                        busy = true
-                        scope.launch {
-                            try {
-                                api("POST", "/stock-outs", session.token, JSONObject().put("contract_code", contractCode).put("amount", amount))
-                                stockStatus = "pending"
-                                message = "Chiqim yuborildi. Tasdiqlanishini kuting."
-                                refresh++
-                            } catch (e: Exception) { message = e.message ?: "Chiqim saqlanmadi" }
-                            finally { busy = false }
+                    if (incomeType == "informal") {
+                        Text("Norasmiy daromad manbasi", color = Green, fontWeight = FontWeight.Bold)
+                        listOf("Avtomobil daromadi", "Xonadon egasi", "Karta aylanmasi").forEach { source ->
+                            Row(Modifier.fillMaxWidth().clickable { incomeSource = source }, verticalAlignment = Alignment.CenterVertically) {
+                                RadioButton(selected = incomeSource == source, onClick = { incomeSource = source }); Text(source, color = PrimaryText)
+                            }
                         }
                     }
-                }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Green)) { Text("CHIQIMNI SAQLASH") }
+                    Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(offer, { offer = it }); Text("Ommaviy oferta shartlariga roziman", fontSize = 12.sp, color = PrimaryText) }
+                    Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(consent, { consent = it }); Text("Shaxsiy ma’lumotlarni qayta ishlashga roziman", fontSize = 12.sp, color = PrimaryText) }
+                    Button(enabled = !busy, onClick = {
+                        if (fullName.trim().length < 2 || passport.length != 9 || birthYear.length != 4 || phone.filter(Char::isDigit).length < 7 || address.isBlank() || pinfl.length != 14 || incomeType.isBlank() || (incomeType == "informal" && incomeSource.isBlank()) || !offer || !consent) {
+                            message = "Barcha maydonlar, daromad kategoriyasi va roziliklarni to‘ldiring."
+                        } else {
+                            busy = true
+                            scope.launch {
+                                try {
+                                    val body = JSONObject().put("full_name", fullName.trim()).put("birth_date", birthYear + "-01-01").put("passport_number", passport).put("pinfl", pinfl).put("phone", phone.trim()).put("address", address.trim()).put("income_type", incomeType).put("income_source", if (incomeSource.isBlank()) JSONObject.NULL else incomeSource).put("offer_accepted", offer).put("personal_data_consent", consent)
+                                    val result = JSONObject(api("POST", "/customers", session.token, body))
+                                    customerId = result.optInt("id")
+                                    if (customerId <= 0) throw Exception("Server mijoz ID raqamini qaytarmadi")
+                                    message = "Mijoz saqlandi. ID: " + customerId
+                                    stage = 1
+                                } catch (e: Exception) { message = e.message ?: "Mijoz saqlanmadi" }
+                                finally { busy = false }
+                            }
+                        }
+                    }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Green)) { Text(if (busy) "Saqlanmoqda…" else "SAQLASH VA KEYINGI") }
+                }
             }
-        }
-
-        Card(colors = CardDefaults.cardColors(containerColor = CardSurface), shape = RoundedCornerShape(16.dp)) {
-            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("4. FAKTURA", color = Green, fontWeight = FontWeight.Bold)
-                Text("Chiqim holati: " + stockStatus.ifBlank { "—" }, color = SecondaryText)
-                OutlinedTextField(supplier, { supplier = it }, label = { Text("Ta’minotchi") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                OutlinedTextField(invoiceAmount, { invoiceAmount = it.filter { c -> c.isDigit() || c == '.' } }, label = { Text("Faktura summasi (UZS)") }, modifier = Modifier.fillMaxWidth(), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-                if (invoiceStatus.isNotBlank()) Text("Faktura holati: $invoiceStatus", color = Green)
-                Button(enabled = contractCode.isNotBlank() && contractStatus == "approved" && stockStatus == "approved" && invoiceStatus.isBlank() && !busy, onClick = {
-                    val amount = invoiceAmount.toDoubleOrNull()
-                    if (supplier.trim().length < 2 || amount == null || amount <= 0) message = "Ta’minotchi va faktura summasini kiriting."
-                    else {
-                        busy = true
-                        scope.launch {
-                            try {
-                                api("POST", "/invoices", session.token, JSONObject().put("contract_code", contractCode).put("amount", amount).put("supplier", supplier.trim()))
-                                invoiceStatus = "pending"
-                                message = "Faktura yuborildi. Tasdiqlanishini kuting."
-                                refresh++
-                            } catch (e: Exception) { message = e.message ?: "Faktura saqlanmadi" }
-                            finally { busy = false }
+        } else if (stage == 1) {
+            Card(colors = CardDefaults.cardColors(containerColor = CardSurface), shape = RoundedCornerShape(16.dp)) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Shartnoma", color = Green, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Text("Mijoz ID: " + customerId + " • Daromad: " + (incomeOptions.firstOrNull { it.first == incomeType }?.second ?: ""), color = SecondaryText, fontSize = 12.sp)
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(LightGreen).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        listOf("Tovarlar", "Shartnoma", "Kafillar").forEach { tab ->
+                            Box(Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).background(if (contractTab == tab) Green else Color.Transparent).clickable { contractTab = tab }.padding(vertical = 10.dp), contentAlignment = Alignment.Center) { Text(tab, color = if (contractTab == tab) Color.White else PrimaryText, fontWeight = FontWeight.Bold, fontSize = 12.sp) }
                         }
                     }
-                }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Green)) { Text("FAKTURANI SAQLASH") }
+                    when (contractTab) {
+                        "Tovarlar" -> {
+                            Box {
+                                OutlinedTextField(category, {}, readOnly = true, label = { Text("Tovar kategoriyasi") }, modifier = Modifier.fillMaxWidth().clickable { showCategoryMenu = true }, trailingIcon = { Text("⌄") })
+                                DropdownMenu(expanded = showCategoryMenu, onDismissRequest = { showCategoryMenu = false }) {
+                                    listOf("«К» Смартфонлар", "Maishiy texnikalar", "Kompyuterlar", "Qurilish mollari", "Boshqa").forEach { value -> DropdownMenuItem(text = { Text(value) }, onClick = { category = value; showCategoryMenu = false }) }
+                                }
+                            }
+                            OutlinedTextField(productName, { productName = it }, label = { Text("Tovar nomi (masalan, Tecno Spark 50)") }, modifier = Modifier.fillMaxWidth())
+                            OutlinedTextField(supplier, { supplier = it }, label = { Text("Ta’minotchi") }, modifier = Modifier.fillMaxWidth())
+                            OutlinedTextField(price, { price = it.filter(Char::isDigit) }, label = { Text("Narxi (UZS)") }, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                            Text("Tovar summasi: " + money(base) + " UZS", color = Green, fontWeight = FontWeight.Bold)
+                        }
+                        "Shartnoma" -> {
+                            Text("Daromad manbasi: " + incomeSource.ifBlank { "—" }, color = SecondaryText)
+                            Text("Avto to‘lovni ulash / Karta ma’lumotlari", color = Green, fontWeight = FontWeight.Bold)
+                            Text("Bank bilan avto-to‘lov integratsiyasi ulanmaguncha karta rekvizitlari kiritilmaydi.", color = SecondaryText, fontSize = 12.sp)
+                            Text("Maxsus tarif", color = Green, fontWeight = FontWeight.Bold)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf(3, 6, 12).forEach { month -> OutlinedButton(onClick = { term = month }) { Text("$month oy") } }
+                            }
+                            Text("Tarif ustamasi: " + markup + "%", color = PrimaryText)
+                            OutlinedTextField(paymentDay, { paymentDay = it.filter(Char::isDigit).take(2) }, label = { Text("To‘lov sanasi (kun)") }, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                            Text("Shartnoma fayli shartnoma yaratilgach shakllantiriladi.", color = SecondaryText, fontSize = 12.sp)
+                        }
+                        else -> {
+                            OutlinedTextField(guarantorName, { guarantorName = it }, label = { Text("Kafil F.I.Sh.") }, modifier = Modifier.fillMaxWidth())
+                            OutlinedTextField(guarantorPhone, { guarantorPhone = it }, label = { Text("Kafil telefoni") }, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone))
+                            OutlinedTextField(guarantorPassport, { guarantorPassport = it }, label = { Text("Kafil pasporti") }, modifier = Modifier.fillMaxWidth())
+                            Text("Kafil ma’lumotlari ixtiyoriy.", color = SecondaryText, fontSize = 12.sp)
+                        }
+                    }
+                    Divider()
+                    Text("SHARTNOMA GRAFIGI", color = Green, fontWeight = FontWeight.Bold)
+                    Text("Tovar narxi: " + money(base) + " UZS", color = PrimaryText)
+                    Text("Tarif ustamasi: " + markup + "%", color = PrimaryText)
+                    Text("Shartnoma jami: " + money(total) + " UZS", color = Green, fontWeight = FontWeight.Bold)
+                    Text("Oylik to‘lov: " + money(total / term) + " UZS", color = Green, fontWeight = FontWeight.Bold)
+                    Text("Kredit limiti: " + money(creditLimit.toDouble()) + " UZS", color = SecondaryText)
+                    if (message.isNotBlank()) Text(message, color = Color.Red, fontSize = 12.sp)
+                    Button(enabled = !busy, onClick = {
+                        if (productName.trim().length < 2 || supplier.trim().length < 2 || base <= 0 || base > creditLimit || (paymentDay.toIntOrNull() ?: 0) !in 1..28 || (guarantorName.isNotBlank() && guarantorPhone.filter(Char::isDigit).length < 7)) {
+                            message = "Tovar, ta’minotchi, narx, limit, to‘lov kuni yoki kafil ma’lumotlarini tekshiring."
+                        } else {
+                            busy = true
+                            scope.launch {
+                                try {
+                                    val guarantors = JSONArray()
+                                    if (guarantorName.isNotBlank()) guarantors.put(JSONObject().put("full_name", guarantorName.trim()).put("phone", guarantorPhone.trim()).put("passport_number", guarantorPassport.trim()))
+                                    val financeBody = JSONObject().put("customer_id", customerId).put("income_type", incomeType).put("term_months", term).put("products", JSONArray().put(JSONObject().put("name", productName.trim()).put("category", category).put("supplier", supplier.trim()).put("unit_price", base).put("quantity", 1))).put("guarantors", guarantors)
+                                    val finance = JSONObject(api("POST", "/finance-applications", session.token, financeBody))
+                                    val financeId = finance.optInt("id")
+                                    if (financeId <= 0) throw Exception("Moliyalashtirish ID raqami qaytmadi")
+                                    val contract = JSONObject(api("POST", "/contracts", session.token, JSONObject().put("customer_id", customerId).put("finance_application_id", financeId).put("supplier", supplier.trim())))
+                                    contractCode = contract.optString("contract_code")
+                                    if (contractCode.isBlank()) throw Exception("Shartnoma raqami qaytmadi")
+                                    message = "Shartnoma yaratildi: " + contractCode
+                                    stage = 2
+                                } catch (e: Exception) { message = e.message ?: "Shartnoma yaratilmadi" }
+                                finally { busy = false }
+                            }
+                        }
+                    }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Green)) { Text(if (busy) "Yaratilmoqda…" else "SHARTNOMANI YARATISH") }
+                    OutlinedButton(onClick = { stage = 0 }, modifier = Modifier.fillMaxWidth()) { Text("MIJOZ ANKETASIGA QAYTISH") }
+                }
+            }
+        } else {
+            Card(colors = CardDefaults.cardColors(containerColor = CardSurface), shape = RoundedCornerShape(16.dp)) {
+                Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("✓ Shartnoma yaratildi", color = Green, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    Text("Shartnoma raqami", color = SecondaryText)
+                    Text(contractCode, color = Green, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                    Text("Tovar: " + productName, color = PrimaryText)
+                    Text("Ta’minotchi: " + supplier, color = PrimaryText)
+                    Text("Shartnoma summasi: " + money(base) + " UZS", color = PrimaryText)
+                    Text("To‘lov grafigi: " + term + " oy • " + money(total / term) + " UZS / oy", color = PrimaryText)
+                    Text("Chiqim va faktura summasi hamda ta’minotchisi serverda ushbu shartnomaga bog‘landi.", color = Green, fontSize = 12.sp)
+                    Button(onClick = back, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Green)) { Text("TUGATISH") }
+                }
             }
         }
-        if (message.isNotBlank()) MessageCard(message)
-        OutlinedButton(onClick = { refresh++ }, modifier = Modifier.fillMaxWidth()) { Text("TASDIQLASH HOLATLARINI YANGILASH") }
+        if (message.isNotBlank() && stage != 1) Text(message, color = if (stage == 2) Green else Color.Red, fontSize = 12.sp)
         Spacer(Modifier.height(18.dp))
     }
 }
-
 @Composable
 fun ApiPage(session: Session, page: String, back: () -> Unit, selectedContractCode: String = "", onOpenStock: (String) -> Unit = {}, onOpenInvoice: (String, String) -> Unit = { _, _ -> }, selectedStockAmount: String = "", onContractCreated: (String) -> Unit = {}) {
     val title = when (page) {
