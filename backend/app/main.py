@@ -632,10 +632,12 @@ def review_contract(contract_id: int, data: schemas.RecordReview, db: Session = 
         finance = db.get(models.FinanceApplication, contract.finance_application_id)
         if not finance:
             raise HTTPException(status_code=409, detail="Shartnomaga bog‘langan moliyalashtirish arizasi topilmadi")
+        # Shartnomani faqat moliyalashtirish arizasi tasdiqlangandan keyin
+        # tasdiqlash mumkin. Rad etish esa har qanday ariza holatida mumkin.
         if data.status == "approved" and finance.status != "approved":
+            if finance.status == "rejected":
+                raise HTTPException(status_code=409, detail="Moliyalashtirish arizasi rad etilgan. Shartnomani tasdiqlab bo‘lmaydi.")
             raise HTTPException(status_code=409, detail="Avval moliyalashtirish arizasini tasdiqlash kerak")
-        if finance.status == "rejected":
-            raise HTTPException(status_code=409, detail="Rad etilgan moliyalashtirish arizasi bo‘yicha shartnoma tasdiqlanmaydi")
     contract.status = data.status
     contract.signature_data = data.signature_data
     contract.reviewed_by = manager.id
