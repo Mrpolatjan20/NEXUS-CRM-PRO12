@@ -540,7 +540,8 @@ fun MainDashboard(session: Session, logout: () -> Unit) {
                         onOpenStock = { code -> selectedContractCode = code; page = "stock" },
                         onOpenInvoice = { code, amount -> selectedContractCode = code; selectedStockAmount = amount; page = "invoices" },
                         selectedStockAmount = selectedStockAmount,
-                        onContractCreated = { code -> selectedContractCode = code; page = "contracts" }
+                        onContractCreated = { code -> selectedContractCode = code; page = "contracts" },
+                        onStartWorkflow = { page = "workflow" }
                     )
                 }
             }
@@ -1082,7 +1083,7 @@ fun SorovnomaPage(session: Session, back: () -> Unit) {
     }
 }
 @Composable
-fun ApiPage(session: Session, page: String, back: () -> Unit, selectedContractCode: String = "", onOpenStock: (String) -> Unit = {}, onOpenInvoice: (String, String) -> Unit = { _, _ -> }, selectedStockAmount: String = "", onContractCreated: (String) -> Unit = {}) {
+fun ApiPage(session: Session, page: String, back: () -> Unit, selectedContractCode: String = "", onOpenStock: (String) -> Unit = {}, onOpenInvoice: (String, String) -> Unit = { _, _ -> }, selectedStockAmount: String = "", onContractCreated: (String) -> Unit = {}, onStartWorkflow: () -> Unit = {}) {
     val title = when (page) {
         "workflow", "customers" -> "So‘rovnoma • 1/4 Mijoz"
         "contracts" -> "So‘rovnoma • 2/4 Shartnoma"
@@ -1148,20 +1149,16 @@ fun ApiPage(session: Session, page: String, back: () -> Unit, selectedContractCo
             when (page) {
                 "customers", "workflow" -> {
                     ActionButton("＋ Yangi mijoz") { dialog = true }
-                    CustomerRows(raw) { customerId ->
-                        scope.launch {
-                            try {
-                                val createdContract = JSONObject(api("POST", "/contracts", session.token, JSONObject().put("customer_id", customerId)))
-                                onContractCreated(createdContract.text("contract_code"))
-                            } catch (e: Exception) { error = e.message ?: "Shartnoma yaratilmadi" }
-                        }
+                    CustomerRows(raw) { _ ->
+                        // Shartnoma mijoz anketasi va moliyalashtirish bosqichlari orqali yaratiladi.
+                        onStartWorkflow()
                     }
                 }
                 "search" -> {
                     CustomerSearchRows(raw)
                 }
                 "contracts" -> {
-                    ActionButton("＋ Shartnomaga so‘rov yuborish") { dialog = true }
+                    ActionButton("＋ Yangi mijoz va shartnoma") { onStartWorkflow() }
                     ContractRows(raw, session, { refresh++ }, onOpenStock)
                 }
                 "stock" -> {
