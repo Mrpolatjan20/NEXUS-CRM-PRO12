@@ -126,7 +126,8 @@ class FinanceGuarantorIn(BaseModel):
 
 class FinanceApplicationCreate(BaseModel):
     customer_id: int
-    term_months: int = Field(default=12, ge=1, le=60)
+    income_type: Literal["informal", "budget", "formal", "pensioner"] = "informal"
+    term_months: int = Field(default=12, ge=1, le=36)
     products: list[FinanceProductIn] = Field(min_length=1, max_length=30)
     guarantors: list[FinanceGuarantorIn] = Field(default_factory=list, max_length=5)
 
