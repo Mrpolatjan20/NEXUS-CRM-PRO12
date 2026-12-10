@@ -1783,10 +1783,21 @@ fun FinanceApplicationForm(session: Session, close: () -> Unit, save: (JSONObjec
     var supplierExpanded by remember { mutableStateOf(-1) }
     var categoryExpanded by remember { mutableStateOf(-1) }
     var modelExpanded by remember { mutableStateOf(-1) }
-    LaunchedEffect(session.token) {
-        try { supplierRows = JSONArray(api("GET", "/suppliers", session.token)) } catch (_: Exception) { supplierRows = JSONArray() }
-        try { catalogRows = JSONObject(api("GET", "/catalog", session.token)).optJSONArray("items") ?: JSONArray() } catch (_: Exception) { catalogRows = JSONArray() }
+    var catalogMessage by remember { mutableStateOf("") }
+    var catalogLoading by remember { mutableStateOf(false) }
+    suspend fun reloadSupplierCatalog() {
+        catalogLoading = true
+        catalogMessage = ""
+        try {
+            supplierRows = JSONArray(api("GET", "/suppliers", session.token))
+            val catalogResponse = JSONObject(api("GET", "/catalog", session.token))
+            catalogRows = catalogResponse.optJSONArray("items") ?: JSONArray()
+            if (catalogRows.length() == 0) catalogMessage = "Katalog bo‘sh qaytdi. Server katalogini tekshiring."
+        } catch (e: Exception) {
+            catalogMessage = e.message ?: "Ta’minotchi yoki katalog yuklanmadi."
+        } finally { catalogLoading = false }
     }
+    LaunchedEffect(session.token) { reloadSupplierCatalog() }
     val categories = listOf("Smartfonlar", "Maishiy texnikalar", "Qurilish mahsulotlari", "Qurilish uskunalari")
     Dialog(onDismissRequest = close, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize(), color = LightGreen) {
@@ -1819,7 +1830,12 @@ fun FinanceApplicationForm(session: Session, close: () -> Unit, save: (JSONObjec
                     }
                     val creditLimit = when(incomeType) { "budget" -> 25000000; "formal" -> 15000000; "pensioner" -> 10000000; else -> 4000000 }
                     Text("Kredit limiti: " + String.format("%,d", creditLimit) + " so‘m", color = Green, fontWeight = FontWeight.SemiBold)
-                    Text("TOVARLAR", color = Green, fontWeight = FontWeight.Bold)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("TOVARLAR", color = Green, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        Text(if (catalogLoading) "Yuklanmoqda…" else "↻ Yangilash", color = Green, modifier = Modifier.clickable { scope.launch { reloadSupplierCatalog() } }.padding(6.dp))
+                    }
+                    if (catalogMessage.isNotBlank()) Text(catalogMessage, color = Color(0xFFB3261E), fontSize = 12.sp)
+                    Text("Katalogdagi mahsulotlar: " + catalogRows.length(), color = SecondaryText, fontSize = 11.sp)
                     products.forEachIndexed { index, item ->
                         Card(colors = CardDefaults.cardColors(containerColor = CardSurface), modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -1827,20 +1843,32 @@ fun FinanceApplicationForm(session: Session, close: () -> Unit, save: (JSONObjec
                                     Text("Tovar " + (index + 1), Modifier.weight(1f), color = Green, fontWeight = FontWeight.Bold)
                                     if (products.size > 1) Text("O‘chirish", color = Color.Red, modifier = Modifier.clickable { products.removeAt(index) })
                                 }
-                                Box {
-                                    OutlinedTextField(item.supplier, {}, label = { Text("Ta’minotchi") }, modifier = Modifier.fillMaxWidth().clickable { supplierExpanded = index }, readOnly = true, trailingIcon = { Text("⌄") })
-                                    DropdownMenu(expanded = supplierExpanded == index, onDismissRequest = { supplierExpanded = -1 }) {
+                                Text("TA’MINOTCHINI TANLANG", color = Green, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                if (supplierRows.length() == 0) {
+                                    Text("Ta’minotchilar ro‘yxati bo‘sh. Admin bo‘limidan ta’minotchi yarating, so‘ng yangilang.", color = Color(0xFFB3261E), fontSize = 12.sp)
+                                } else {
+                                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                         for (s in 0 until supplierRows.length()) {
                                             val supplierItem = supplierRows.getJSONObject(s)
-                                            DropdownMenuItem(text = { Text(supplierItem.optString("name")) }, onClick = { item.supplier = supplierItem.optString("name"); supplierExpanded = -1 })
+                                            val supplierName = supplierItem.optString("name")
+                                            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (item.supplier == supplierName) Green.copy(alpha = 0.14f) else CardSurface).clickable { item.supplier = supplierName }.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                RadioButton(selected = item.supplier == supplierName, onClick = { item.supplier = supplierName })
+                                                Text(supplierName, color = PrimaryText, modifier = Modifier.weight(1f))
+                                            }
                                         }
-                                        if (supplierRows.length() == 0) DropdownMenuItem(text = { Text("Avval admin ta’minotchi yaratsin") }, onClick = { supplierExpanded = -1 })
                                     }
                                 }
-                                Box {
-                                    OutlinedTextField(item.category, {}, label = { Text("Kategoriya") }, modifier = Modifier.fillMaxWidth().clickable { categoryExpanded = index }, readOnly = true, trailingIcon = { Text("⌄") })
-                                    DropdownMenu(expanded = categoryExpanded == index, onDismissRequest = { categoryExpanded = -1 }) {
-                                        categories.forEach { cat -> DropdownMenuItem(text = { Text(cat) }, onClick = { item.category = cat; item.name = ""; categoryExpanded = -1 }) }
+                                Text("KATEGORIYANI TANLANG", color = Green, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    categories.chunked(2).forEach { rowCats ->
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            rowCats.forEach { cat ->
+                                                Box(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(if (item.category == cat) Green else CardSurface).clickable { item.category = cat; item.name = "" }.padding(vertical = 12.dp, horizontal = 5.dp), contentAlignment = Alignment.Center) {
+                                                    Text(cat, color = if (item.category == cat) Color.White else PrimaryText, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                                }
+                                            }
+                                            if (rowCats.size == 1) Spacer(Modifier.weight(1f))
+                                        }
                                     }
                                 }
                                 Box {
