@@ -589,7 +589,8 @@ fun MainDashboard(session: Session, logout: () -> Unit) {
                         selectedStockAmount = selectedStockAmount,
                         onContractCreated = { code -> selectedContractCode = code; page = "contracts" },
                         onStartWorkflow = { page = "workflow"; selectedCustomerForContract = null },
-                        onUseCustomerForContract = { customer -> selectedCustomerForContract = customer; page = "workflow" }
+                        onUseCustomerForContract = { customer -> selectedCustomerForContract = customer; page = "workflow" },
+                        onOpenFinanceApplications = { page = "applications" }
                     )
                 }
             }
@@ -1280,7 +1281,7 @@ fun SorovnomaPage(session: Session, back: () -> Unit, existingCustomer: JSONObje
     }
 }
 @Composable
-fun ApiPage(session: Session, page: String, back: () -> Unit, selectedContractCode: String = "", onOpenStock: (String) -> Unit = {}, onOpenInvoice: (String, String) -> Unit = { _, _ -> }, selectedStockAmount: String = "", onContractCreated: (String) -> Unit = {}, onStartWorkflow: () -> Unit = {}, onUseCustomerForContract: (JSONObject) -> Unit = {}) {
+fun ApiPage(session: Session, page: String, back: () -> Unit, selectedContractCode: String = "", onOpenStock: (String) -> Unit = {}, onOpenInvoice: (String, String) -> Unit = { _, _ -> }, selectedStockAmount: String = "", onContractCreated: (String) -> Unit = {}, onStartWorkflow: () -> Unit = {}, onUseCustomerForContract: (JSONObject) -> Unit = {}, onOpenFinanceApplications: () -> Unit = {}) {
     val title = when (page) {
         "workflow", "customers" -> "So‘rovnoma • 1/4 Mijoz"
         "contracts" -> "So‘rovnoma • 2/4 Shartnoma"
@@ -1355,7 +1356,7 @@ fun ApiPage(session: Session, page: String, back: () -> Unit, selectedContractCo
                 "search" -> CustomerSearchRows(session, onUseCustomerForContract)
                 "contracts" -> {
                     ActionButton("＋ Yangi mijoz va shartnoma") { onStartWorkflow() }
-                    ContractRows(raw, session, { refresh++ }, onOpenStock)
+                    ContractRows(raw, session, { refresh++ }, onOpenStock, onOpenFinanceApplications)
                 }
                 "stock" -> {
                     ActionButton("＋ Chiqim tovar kiritish") { dialog = true }
@@ -1494,7 +1495,7 @@ fun MessageCard(message: String) {
 }
 
 @Composable
-fun ContractRows(raw: String, session: Session, changed: () -> Unit, onOpenStock: (String) -> Unit = {}) {
+fun ContractRows(raw: String, session: Session, changed: () -> Unit, onOpenStock: (String) -> Unit = {}, onOpenFinanceApplications: () -> Unit = {}) {
     val arr = remember(raw) { JSONArray(raw) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -1521,6 +1522,21 @@ fun ContractRows(raw: String, session: Session, changed: () -> Unit, onOpenStock
                     Text("Shartnoma kodi: " + o.text("contract_code") + "  •  ID: #" + o.optInt("id"))
                     Text("Sanasi: " + o.text("created_at").take(10))
                     Text("Status: " + when(status) { "approved" -> "Shartnoma tasdiqlangan"; "rejected" -> "Rad etilgan"; else -> "Tasdiqlash kutilmoqda" }, color = if(status=="approved") Green else Color(0xFF9A6700), fontWeight = FontWeight.SemiBold)
+                    val financeId = o.optInt("finance_application_id")
+                    val financeStatus = o.optString("finance_status", "")
+                    if (financeId > 0) {
+                        Text("Moliyalashtirish arizasi #$financeId: " + when(financeStatus) {
+                            "approved" -> "Tasdiqlangan"
+                            "rejected" -> "Rad etilgan"
+                            "pending" -> "Tasdiqlash kutilmoqda"
+                            else -> "Topilmadi"
+                        }, color = when(financeStatus) { "approved" -> Green; "rejected" -> Color(0xFFD32F2F); else -> Color(0xFF9A6700) }, fontWeight = FontWeight.SemiBold)
+                        if (financeStatus != "approved" && status == "pending") {
+                            OutlinedButton(onClick = onOpenFinanceApplications, modifier = Modifier.fillMaxWidth()) {
+                                Text("Moliyalashtirish arizasini ochish / tasdiqlash")
+                            }
+                        }
+                    }
                     if(status=="pending" && (session.role=="manager" || session.role=="admin")) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(onClick={ signingId = id; signingStatus = "approved"; showSignatureDialog = true }, colors=ButtonDefaults.buttonColors(containerColor=Green)) { Text("✍ Imzo + tasdiqlash") }
