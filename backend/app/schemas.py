@@ -150,3 +150,15 @@ class UserAdminUpdate(BaseModel):
 
 class UserPasswordUpdate(BaseModel):
     new_password: str = Field(min_length=8, max_length=72)
+
+
+class SupplierCreate(BaseModel):
+    name: str = Field(min_length=2, max_length=200)
+    phone: str = Field(default="", max_length=40)
+    address: str = Field(default="", max_length=250)
+
+class SupplierUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=2, max_length=200)
+    phone: str | None = Field(default=None, max_length=40)
+    address: str | None = Field(default=None, max_length=250)
+    is_active: bool | None = None
