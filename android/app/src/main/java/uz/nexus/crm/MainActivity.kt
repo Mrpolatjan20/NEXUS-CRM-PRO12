@@ -1019,13 +1019,24 @@ fun SorovnomaPage(session: Session, back: () -> Unit) {
                                 }
                             }
                             Box {
-                                OutlinedTextField(supplier, {}, readOnly = true, label = { Text("Ta’minotchini tanlang") }, modifier = Modifier.fillMaxWidth().clickable { supplierMenu = true }, trailingIcon = { Text("⌄") })
+                                OutlinedTextField(supplier, {}, readOnly = true, label = { Text("Ta’minotchini tanlang") }, modifier = Modifier.fillMaxWidth().clickable {
+                                    scope.launch {
+                                        try {
+                                            supplierRows = JSONArray(api("GET", "/suppliers", session.token))
+                                            supplierMenu = true
+                                            if (supplierRows.length() == 0) message = "Serverda faol ta’minotchi topilmadi. Administrator bo‘limidan tekshiring."
+                                            else message = ""
+                                        } catch (e: Exception) {
+                                            message = "Ta’minotchilar yuklanmadi: " + (e.message ?: "Server xatosi")
+                                        }
+                                    }
+                                }, trailingIcon = { Text("↻") })
                                 DropdownMenu(expanded = supplierMenu, onDismissRequest = { supplierMenu = false }) {
                                     for (si in 0 until supplierRows.length()) {
-                                        val s = supplierRows.getJSONObject(si)
-                                        DropdownMenuItem(text = { Text(s.optString("name")) }, onClick = { supplier = s.optString("name"); supplierMenu = false })
+                                        val supplierItem = supplierRows.getJSONObject(si)
+                                        DropdownMenuItem(text = { Text(supplierItem.optString("name")) }, onClick = { supplier = supplierItem.optString("name"); supplierMenu = false; message = "" })
                                     }
-                                    if (supplierRows.length() == 0) DropdownMenuItem(text = { Text("Admin hali ta’minotchi yaratmagan") }, onClick = { supplierMenu = false })
+                                    if (supplierRows.length() == 0) DropdownMenuItem(text = { Text("Faol ta’minotchi topilmadi") }, onClick = { supplierMenu = false })
                                 }
                             }
                             Box {
@@ -2626,6 +2637,7 @@ fun SupplierManagementPage(raw: String, session: Session, changed: () -> Unit) {
     var address by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
     val rows = remember(raw) { try { JSONArray(raw) } catch (_: Exception) { JSONArray() } }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Yangi ta’minotchi", color = Green, fontSize = 18.sp, fontWeight = FontWeight.Bold)
@@ -2634,7 +2646,7 @@ fun SupplierManagementPage(raw: String, session: Session, changed: () -> Unit) {
         OutlinedTextField(address, { address = it }, label = { Text("Manzil") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         Button(enabled = !busy && name.trim().length >= 2, onClick = {
             busy = true
-            kotlinx.coroutines.MainScope().launch {
+            scope.launch {
                 try {
                     api("POST", "/suppliers", session.token, JSONObject().put("name", name.trim()).put("phone", phone.trim()).put("address", address.trim()))
                     name = ""; phone = ""; address = ""; message = "Ta’minotchi saqlandi"; changed()
