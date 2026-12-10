@@ -10,7 +10,7 @@ from fastapi import (
 )
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
-from sqlalchemy import select, inspect, text
+from sqlalchemy import select, inspect, text, func
 
 from .config import settings
 from .db import Base, engine, get_db
@@ -53,6 +53,8 @@ with engine.begin() as connection:
     finance_columns = {column["name"] for column in inspect(engine).get_columns("finance_applications")}
     if "income_type" not in finance_columns:
         connection.execute(text("ALTER TABLE finance_applications ADD COLUMN income_type VARCHAR(30) NOT NULL DEFAULT 'informal'"))
+    if "payment_day" not in finance_columns:
+        connection.execute(text("ALTER TABLE finance_applications ADD COLUMN payment_day INTEGER NOT NULL DEFAULT 1"))
     invoices_columns = {column["name"] for column in inspect(engine).get_columns("invoices")}
     if "signature_data" not in invoices_columns:
         connection.execute(text("ALTER TABLE invoices ADD COLUMN signature_data TEXT"))
@@ -122,6 +124,25 @@ def home():
 @app.get("/health")
 def health():
     return {"status": "ok"}
+
+
+@app.get("/reports/summary")
+def reports_summary(db: Session = Depends(get_db), user=Depends(require_roles("operator", "manager", "admin"))):
+    def count(model, status=None):
+        query = select(func.count()).select_from(model)
+        if status is not None:
+            query = query.where(model.status == status)
+        return int(db.scalar(query) or 0)
+    return {
+        "customers": count(models.Customer),
+        "finance_applications": count(models.FinanceApplication),
+        "pending_applications": count(models.FinanceApplication, "pending"),
+        "approved_applications": count(models.FinanceApplication, "approved"),
+        "rejected_applications": count(models.FinanceApplication, "rejected"),
+        "contracts": count(models.Contract),
+        "stock_outs": count(models.StockOut),
+        "invoices": count(models.Invoice),
+    }
 
 
 # Birinchi administratorni yaratish
@@ -605,6 +626,14 @@ def review_contract(contract_id: int, data: schemas.RecordReview, db: Session = 
         raise HTTPException(status_code=404, detail="Shartnoma topilmadi")
     if contract.status != "pending":
         raise HTTPException(status_code=409, detail="Shartnoma avval ko'rib chiqilgan")
+    if contract.finance_application_id:
+        finance = db.get(models.FinanceApplication, contract.finance_application_id)
+        if not finance:
+            raise HTTPException(status_code=409, detail="Shartnomaga bog‘langan moliyalashtirish arizasi topilmadi")
+        if data.status == "approved" and finance.status != "approved":
+            raise HTTPException(status_code=409, detail="Avval moliyalashtirish arizasini tasdiqlash kerak")
+        if finance.status == "rejected":
+            raise HTTPException(status_code=409, detail="Rad etilgan moliyalashtirish arizasi bo‘yicha shartnoma tasdiqlanmaydi")
     contract.status = data.status
     contract.signature_data = data.signature_data
     contract.reviewed_by = manager.id
@@ -744,6 +773,7 @@ def finance_application_payload(db, application):
         "customer_id": application.customer_id,
         "customer_name": customer.full_name if customer else "",
         "term_months": application.term_months,
+        "payment_day": application.payment_day,
         "income_type": application.income_type,
         "credit_limit": {"informal": 4000000, "budget": 25000000, "formal": 15000000, "pensioner": 10000000}.get(application.income_type, 4000000),
         "markup_percent": application.markup_percent,
@@ -794,6 +824,7 @@ def create_finance_application(data: schemas.FinanceApplicationCreate, db: Sessi
     app_row = models.FinanceApplication(
         customer_id=customer.id,
         term_months=data.term_months,
+        payment_day=data.payment_day,
         income_type=data.income_type,
         markup_percent=markup_percent,
         extra_percent=0.0,
@@ -831,7 +862,7 @@ def create_finance_application(data: schemas.FinanceApplicationCreate, db: Sessi
     for index in range(data.term_months):
         due_year = first_due.year + (first_due.month - 1 + index) // 12
         due_month = (first_due.month - 1 + index) % 12 + 1
-        due_date = first_due.replace(year=due_year, month=due_month, day=1)
+        due_date = first_due.replace(year=due_year, month=due_month, day=data.payment_day)
         amount = base_installment + (1 if index < remainder else 0)
         db.add(models.FinanceInstallment(
             application_id=app_row.id,
