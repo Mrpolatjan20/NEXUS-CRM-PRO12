@@ -248,7 +248,8 @@ fun LoginScreen(onLogin: (Session) -> Unit) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
                     Box(Modifier.size(76.dp).background(Green, RoundedCornerShape(22.dp)), contentAlignment = Alignment.Center) {
                         Text("M", color = Color.White, fontSize = 48.sp, fontWeight = FontWeight.Black)
-                    }                    Box(Modifier.width(12.dp))
+                    }
+                    Spacer(Modifier.width(12.dp))
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text("Mrpolatjan", color = PrimaryText, fontSize = 31.sp, fontWeight = FontWeight.ExtraBold)
                         Text("CRM", color = Green, fontSize = 19.sp, fontWeight = FontWeight.Bold)
