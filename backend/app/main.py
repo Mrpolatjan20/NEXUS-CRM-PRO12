@@ -890,3 +890,73 @@ def update_supplier(supplier_id: int, data: schemas.SupplierUpdate, db: Session 
         setattr(row, key, value)
     db.commit(); db.refresh(row)
     return {"id": row.id, "name": row.name, "phone": row.phone, "address": row.address, "is_active": row.is_active}
+
+
+# Tayyor mahsulot katalogi. Narx va miqdor shartnomachi tomonidan kiritiladi.
+def _catalog_seed():
+    catalog = []
+    def add(category, brand, models_list, variants):
+        for model_name in models_list:
+            for variant in variants:
+                catalog.append({"id": len(catalog)+1, "category": category, "brand": brand, "name": f"{brand} {model_name} {variant}".strip(), "variant": variant})
+    phones = {
+      "Apple": ["iPhone 11","iPhone 12","iPhone 13","iPhone 14","iPhone 15","iPhone 16","iPhone 16e","iPhone 17","iPhone 17 Pro","iPhone 17 Pro Max"],
+      "Samsung": ["Galaxy A05","Galaxy A06","Galaxy A15","Galaxy A16","Galaxy A25","Galaxy A26","Galaxy A35","Galaxy A36","Galaxy A55","Galaxy A56","Galaxy S23","Galaxy S24","Galaxy S25","Galaxy S25 Ultra"],
+      "Xiaomi": ["Redmi 13C","Redmi 14C","Redmi Note 13","Redmi Note 14","Redmi Note 14 Pro","Xiaomi 13T","Xiaomi 14T","Xiaomi 15"],
+      "POCO": ["C65","C75","M6","M7","X6","X7","X7 Pro","F6","F7"],
+      "HONOR": ["X6b","X7c","X8c","X9c","200 Lite","200","400","Magic 7 Pro"],
+      "TECNO": ["Spark 20","Spark 30","Spark 40","Camon 30","Camon 40","Pova 6","Pova 7"],
+      "Infinix": ["Smart 8","Smart 9","Hot 40","Hot 50","Note 40","Note 50","GT 20 Pro"],
+      "OPPO": ["A38","A58","A60","A78","Reno 11F","Reno 12F","Reno 13F"],
+      "Vivo": ["Y18","Y28","Y29","V30 Lite","V40 Lite","V50 Lite"],
+      "Realme": ["C53","C61","C63","C75","12","13+","14 Pro"]
+    }
+    for brand, models_list in phones.items():
+        add("Smartfonlar", brand, models_list, ["4/64 GB","4/128 GB","6/128 GB","8/128 GB","8/256 GB","12/256 GB","12/512 GB"])
+    household = {
+      "Artel": ["Muzlatgich","Kir yuvish mashinasi","Televizor","Konditsioner","Mikroto‘lqinli pech","Gaz plita","Changyutgich"],
+      "Samsung": ["Muzlatgich","Kir yuvish mashinasi","Televizor","Konditsioner"],
+      "LG": ["Muzlatgich","Kir yuvish mashinasi","Televizor","Konditsioner"],
+      "Avalon": ["Muzlatgich","Kir yuvish mashinasi","Televizor","Konditsioner","Suv isitgich"],
+      "Shivaki": ["Muzlatgich","Kir yuvish mashinasi","Televizor","Konditsioner"],
+      "Midea": ["Konditsioner","Mikroto‘lqinli pech","Changyutgich","Suv isitgich"],
+      "Beko": ["Muzlatgich","Kir yuvish mashinasi","Gaz plita","Idish yuvish mashinasi"],
+      "Bosch": ["Kir yuvish mashinasi","Muzlatgich","Idish yuvish mashinasi","Changyutgich"]
+    }
+    for brand, models_list in household.items():
+        add("Maishiy texnikalar", brand, models_list, ["6 kg","7 kg","8 kg","9 kg","10 kg","32 dyuym","43 dyuym","50 dyuym","55 dyuym","12 000 BTU","18 000 BTU"])
+    construction = {
+      "Knauf": ["Gipsokarton","Shpaklyovka","Gipsli suvoq","Profil"],
+      "Ceresit": ["Kafel yelimi","Fasad yelimi","Gruntovka","Gidroizolyatsiya"],
+      "Uzmetkombinat": ["Armatura","Metall list","Burchak profil","Shveller"],
+      "Akfa": ["Plastik quvur","Deraza profili","Eshik profili"],
+      "Poliplast": ["Sement","Quruq qorishma","Qum-shag‘al aralashmasi"],
+      "Mahalliy": ["Sement","G‘isht","Gazoblok","Shlakoblok","Tom yopish profnastil","Shifer","OSB plita","Fanera","Mineral paxta","Penoplast","Keramik plitka","Laminat","Linoleum","Bo‘yoq","Emulsiya","Yog‘och brus","Taxta","Mix","Samorez","Elektr kabel"]
+    }
+    for brand, models_list in construction.items():
+        add("Qurilish mahsulotlari", brand, models_list, ["standart","kichik qadoq","25 kg","40 kg","50 kg","3 m","4 m","6 m"])
+    tools = {
+      "Bosch": ["Perforator","Drel","Bolgarka","Lobzik","Diskli arra","Shurupovyort","Payvandlash apparati"],
+      "Makita": ["Perforator","Drel","Bolgarka","Lobzik","Diskli arra","Shurupovyort"],
+      "DeWalt": ["Perforator","Drel","Bolgarka","Diskli arra","Shurupovyort"],
+      "Ingco": ["Perforator","Drel","Bolgarka","Lobzik","Shurupovyort","Generator","Kompressor"],
+      "Total": ["Perforator","Drel","Bolgarka","Lobzik","Shurupovyort","Generator","Kompressor"],
+      "Sturm": ["Perforator","Drel","Bolgarka","Payvandlash apparati"],
+      "Resanta": ["Payvandlash apparati","Stabilizator","Generator"],
+      "Mahalliy": ["Beton aralashtirgich","Suv nasosi","Havo kompressori","Generator","Narvon","Iskala","Beton vibrator","Plitka kesgich","Lazerli nivelir","Elektr uzaytirgich","Qo‘l aravasi","Silliqlash mashinasi"]
+    }
+    for brand, models_list in tools.items():
+        add("Qurilish uskunalari", brand, models_list, ["600 W","800 W","1000 W","1200 W","1500 W","1800 W","2 kW","3 kW"])
+    return catalog
+
+PRODUCT_CATALOG = _catalog_seed()
+
+@app.get("/catalog")
+def get_product_catalog(category: str | None = None, q: str | None = None, user=Depends(require_roles("operator", "manager", "admin"))):
+    rows = PRODUCT_CATALOG
+    if category:
+        rows = [x for x in rows if x["category"] == category]
+    if q:
+        needle = q.strip().casefold()
+        rows = [x for x in rows if needle in x["name"].casefold() or needle in x["brand"].casefold()]
+    return {"categories": ["Smartfonlar", "Maishiy texnikalar", "Qurilish mahsulotlari", "Qurilish uskunalari"], "total": len(rows), "items": rows[:500]}
