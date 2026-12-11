@@ -714,16 +714,28 @@ def create_stock_out(data: schemas.StockOutCreate, db: Session = Depends(get_db)
         raise HTTPException(status_code=404, detail="Shartnoma kodi topilmadi")
     if contract.status != "approved":
         raise HTTPException(status_code=409, detail="Chiqim uchun shartnoma avval tasdiqlangan bo'lishi kerak")
+    existing = db.scalar(select(models.StockOut).where(models.StockOut.contract_id == contract.id).order_by(models.StockOut.id.asc()).limit(1))
+    if existing:
+        customer = db.get(models.Customer, contract.customer_id)
+        return {"id": existing.id, "contract_id": contract.id, "contract_code": contract.contract_code, "customer_name": customer.full_name if customer else "", "amount": existing.amount, "status": existing.status, "created_at": existing.created_at, "signature_data": existing.signature_data, "already_exists": True}
     if contract.amount is None or round(data.amount, 2) != round(contract.amount, 2):
-        raise HTTPException(status_code=400, detail="Chiqim summasi shartnoma summasiga teng bo‘lishi shart")
+        raise HTTPException(status_code=400, detail="Chiqim summasi shartnoma tannarxiga teng bo‘lishi shart")
+    if contract.finance_application_id:
+        products = db.scalars(select(models.FinanceProduct).where(models.FinanceProduct.application_id == contract.finance_application_id)).all()
+        product_total = round(sum(float(p.unit_price) * int(p.quantity) for p in products), 2)
+        suppliers = {p.supplier.strip() for p in products if p.supplier and p.supplier.strip()}
+        if not products or product_total != round(contract.amount, 2):
+            raise HTTPException(status_code=409, detail="Chiqim summasi mahsulotlar tannarxi bilan mos emas")
+        if suppliers != {(contract.supplier or "").strip()}:
+            raise HTTPException(status_code=409, detail="Mahsulot ta'minotchisi shartnoma bilan mos emas")
     item = models.StockOut(contract_id=contract.id, amount=contract.amount, status="pending", created_by=user.id)
     db.add(item)
     db.flush()
     add_audit(db, user.id, "stock_out_created", f"Shartnoma: {contract.contract_code}; summa: {data.amount}")
     db.commit()
     db.refresh(item)
-    return {"id": item.id, "contract_id": contract.id, "contract_code": contract.contract_code, "customer_name": db.get(models.Customer, contract.customer_id).full_name, "amount": item.amount, "status": item.status, "created_at": item.created_at, "signature_data": item.signature_data}
-
+    customer = db.get(models.Customer, contract.customer_id)
+    return {"id": item.id, "contract_id": contract.id, "contract_code": contract.contract_code, "customer_name": customer.full_name if customer else "", "amount": item.amount, "status": item.status, "created_at": item.created_at, "signature_data": item.signature_data}
 
 @app.get("/stock-outs")
 def list_stock_outs(db: Session = Depends(get_db), user=Depends(require_roles("operator", "manager", "admin"))):
@@ -743,6 +755,15 @@ def review_stock_out(item_id: int, data: schemas.RecordReview, db: Session = Dep
         raise HTTPException(status_code=404, detail="Chiqim yozuvi topilmadi")
     if item.status != "pending":
         raise HTTPException(status_code=409, detail="Chiqim avval ko'rib chiqilgan")
+    contract = db.get(models.Contract, item.contract_id)
+    if data.status == "approved" and contract and contract.finance_application_id:
+        products = db.scalars(select(models.FinanceProduct).where(models.FinanceProduct.application_id == contract.finance_application_id)).all()
+        product_total = round(sum(float(p.unit_price) * int(p.quantity) for p in products), 2)
+        suppliers = {p.supplier.strip() for p in products if p.supplier and p.supplier.strip()}
+        if not products or product_total != round(item.amount, 2):
+            raise HTTPException(status_code=409, detail="Chiqim summasi mahsulotlar tannarxi bilan mos emas")
+        if suppliers != {(contract.supplier or "").strip()}:
+            raise HTTPException(status_code=409, detail="Chiqim ta'minotchisi mahsulotlar bilan mos emas")
     item.status = data.status
     item.signature_data = data.signature_data
     item.reviewed_by = manager.id
@@ -788,16 +809,24 @@ def create_invoice(data: schemas.InvoiceCreate, db: Session = Depends(get_db), u
         raise HTTPException(status_code=404, detail="Shartnoma kodi topilmadi")
     if contract.status != "approved":
         raise HTTPException(status_code=409, detail="Faktura uchun shartnoma avval tasdiqlangan bo'lishi kerak")
-    approved_stock_out = db.scalar(
-        select(models.StockOut.id).where(
-            models.StockOut.contract_id == contract.id,
-            models.StockOut.status == "approved",
-        ).limit(1)
-    )
+    existing = db.scalar(select(models.Invoice).where(models.Invoice.contract_id == contract.id).order_by(models.Invoice.id.asc()).limit(1))
+    if existing:
+        if round(existing.amount, 2) != round(data.amount, 2) or existing.supplier.strip() != data.supplier.strip():
+            raise HTTPException(status_code=409, detail="Bu shartnoma uchun faktura mavjud, lekin yuborilgan ma'lumotlar mos emas")
+        return {"id": existing.id, "supplier": existing.supplier, "contract_id": contract.id, "contract_code": contract.contract_code, "amount": existing.amount, "status": existing.status, "created_at": existing.created_at, "signature_data": existing.signature_data, "already_exists": True}
+    approved_stock_out = db.scalar(select(models.StockOut.id).where(models.StockOut.contract_id == contract.id, models.StockOut.status == "approved").limit(1))
     if not approved_stock_out:
         raise HTTPException(status_code=409, detail="Faktura yaratishdan oldin chiqim tasdiqlanishi kerak")
     if contract.amount is None or round(data.amount, 2) != round(contract.amount, 2) or data.supplier.strip() != (contract.supplier or ""):
-        raise HTTPException(status_code=400, detail="Faktura summasi va ta’minotchi shartnoma bilan bir xil bo‘lishi shart")
+        raise HTTPException(status_code=400, detail="Faktura summasi va ta'minotchi shartnoma bilan bir xil bo'lishi shart")
+    if contract.finance_application_id:
+        products = db.scalars(select(models.FinanceProduct).where(models.FinanceProduct.application_id == contract.finance_application_id)).all()
+        product_total = round(sum(float(p.unit_price) * int(p.quantity) for p in products), 2)
+        suppliers = {p.supplier.strip() for p in products if p.supplier and p.supplier.strip()}
+        if not products or product_total != round(contract.amount, 2):
+            raise HTTPException(status_code=409, detail="Faktura summasi mahsulotlar tannarxi bilan mos emas")
+        if suppliers != {(contract.supplier or "").strip()}:
+            raise HTTPException(status_code=409, detail="Faktura ta'minotchisi mahsulotlar bilan mos emas")
     invoice = models.Invoice(contract_id=contract.id, supplier=contract.supplier, amount=contract.amount, status="pending", created_by=user.id)
     db.add(invoice)
     db.flush()
@@ -805,7 +834,6 @@ def create_invoice(data: schemas.InvoiceCreate, db: Session = Depends(get_db), u
     db.commit()
     db.refresh(invoice)
     return {"id": invoice.id, "supplier": invoice.supplier, "contract_id": contract.id, "contract_code": contract.contract_code, "amount": invoice.amount, "status": invoice.status, "created_at": invoice.created_at, "signature_data": invoice.signature_data}
-
 
 @app.get("/invoices")
 def list_invoices(db: Session = Depends(get_db), user=Depends(require_roles("operator", "manager", "admin"))):
