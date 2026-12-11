@@ -2553,17 +2553,22 @@ fun CustomerForm(sessionToken: String, close: () -> Unit, save: (String, String,
     var problem by remember { mutableStateOf("") }
     var phoneLookupMessage by remember { mutableStateOf("") }
     var showCamera by remember { mutableStateOf(false) }
+    var passportSeriesMenu by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) showCamera = true else problem = "Kameradan foydalanish uchun ruxsat bering."
     }
     val names = listOf("Pasport", "Rozilik", "Yuz va aloqa", "Tekshirish")
     val series = normalizePassportSeries(passportSeries)
-    val passportOk = series.matches(Regex("^[A-Z]{2}$")) && passportNumber.matches(Regex("^\\d{7}$"))
-    val dateOk = Regex("^\\d{2}\\.\\d{2}\\.\\d{4}$").matches(birthDate)
+    val passportOk = series in listOf("AD", "AB", "AC", "AE", "AF") && passportNumber.matches(Regex("^\\d{7}$"))
+    val parsedBirthDate = runCatching { java.time.LocalDate.parse(birthDate, java.time.format.DateTimeFormatter.ofPattern("dd.MM.uuuu").withResolverStyle(java.time.format.ResolverStyle.STRICT)) }.getOrNull()
+    val dateOk = parsedBirthDate != null && !parsedBirthDate.isAfter(java.time.LocalDate.now())
+    val ageYears = parsedBirthDate?.let { java.time.Period.between(it, java.time.LocalDate.now()).years } ?: -1
+    val ageOk = ageYears in 18..70
     val pinflOk = pinfl.isBlank() || pinfl.matches(Regex("^\\d{14}$"))
     val nameOk = name.trim().length >= 2
-    val phoneOk = phone.filter(Char::isDigit).length >= 7
+    val phoneDigits = phone.filter(Char::isDigit)
+    val phoneOk = phone.startsWith("+998") && phoneDigits.length == 12 && phoneDigits.startsWith("998") && phoneDigits.substring(3, 5) in listOf("99", "87", "88", "90", "91", "95", "70", "77", "92", "93", "94", "33")
 
     LaunchedEffect(phone) {
         val digits = phone.filter(Char::isDigit)
@@ -2618,7 +2623,16 @@ fun CustomerForm(sessionToken: String, close: () -> Unit, save: (String, String,
                                 Column(Modifier.padding(18.dp)) {
                                     Text("PASPORT MA’LUMOTLARI", color = Green, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                     Spacer(Modifier.height(12.dp))
-                                    OutlinedTextField(passportSeries, { passportSeries = normalizePassportSeries(it); problem = "" }, label = { Text("Pasport seriyasi") }, placeholder = { Text("AA") }, singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp))
+                                    Box(Modifier.fillMaxWidth()) {
+                                        OutlinedButton(onClick = { passportSeriesMenu = true }, modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(16.dp)) {
+                                            Text(if (series.isBlank()) "Pasport seriyasini tanlang" else "Pasport seriyasi: $series")
+                                        }
+                                        DropdownMenu(expanded = passportSeriesMenu, onDismissRequest = { passportSeriesMenu = false }) {
+                                            listOf("AD", "AB", "AC", "AE", "AF").forEach { option ->
+                                                DropdownMenuItem(text = { Text(option) }, onClick = { passportSeries = option; passportSeriesMenu = false; problem = "" })
+                                            }
+                                        }
+                                    }
                                     Spacer(Modifier.height(12.dp))
                                     OutlinedTextField(passportNumber, { passportNumber = it.filter(Char::isDigit).take(7); problem = "" }, label = { Text("Pasport raqami") }, placeholder = { Text("1234567") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp))
                                     Spacer(Modifier.height(12.dp))
@@ -2665,7 +2679,12 @@ fun CustomerForm(sessionToken: String, close: () -> Unit, save: (String, String,
                                     Text(if (photoData.isBlank()) "Yuz rasmini olish uchun bosing" else "Surat olindi", color = Green, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(vertical = 12.dp))
                                     OutlinedTextField(name, { name = it; problem = "" }, label = { Text("Mijoz F.I.Sh.") }, singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp))
                                     Spacer(Modifier.height(10.dp))
-                                    OutlinedTextField(phone, { phone = it; problem = ""; phoneLookupMessage = "" }, label = { Text("Telefon raqami") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp))
+                                    OutlinedTextField(phone, { raw ->
+                                        val digits = raw.filter(Char::isDigit)
+                                        val national = if (digits.startsWith("998")) digits.drop(3) else digits
+                                        phone = if (national.isBlank()) "" else "+998" + national.take(9)
+                                        problem = ""; phoneLookupMessage = ""
+                                    }, label = { Text("Telefon raqami") }, placeholder = { Text("+998 90 123 45 67") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp))
                                     if (phoneLookupMessage.isNotBlank()) Text(phoneLookupMessage, color = Green, fontSize = 12.sp)
                                     Spacer(Modifier.height(10.dp))
                                     OutlinedTextField(address, { address = it }, label = { Text("Yashash manzili") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp))
@@ -2708,9 +2727,9 @@ fun CustomerForm(sessionToken: String, close: () -> Unit, save: (String, String,
                     if (step > 0) OutlinedButton(onClick = { step--; problem = "" }, modifier = Modifier.weight(1f).height(54.dp), shape = RoundedCornerShape(15.dp)) { Text("Orqaga", fontSize = 15.sp) }
                     Button(onClick = {
                         problem = when (step) {
-                            0 -> when { !passportOk -> "Pasport seriyasi 2 ta harf va raqami 7 ta raqam bo‘lishi kerak."; !dateOk -> "Tug‘ilgan sanani KK.OO.YYYY formatida kiriting."; !pinflOk -> "JSHSHIR 14 ta raqam bo‘lishi kerak."; else -> "" }
+                            0 -> when { !passportOk -> "Pasport seriyasini AD, AB, AC, AE yoki AF dan tanlang va 7 raqam kiriting."; !dateOk -> "Tug‘ilgan sanani to‘g‘ri kiriting. Kelajakdagi sana mumkin emas."; !ageOk -> "Shartnoma faqat 18 yoshdan 70 yoshgacha bo‘lgan mijozga rasmiylashtiriladi. Hozirgi yosh: $ageYears."; !pinflOk -> "JSHSHIR 14 ta raqam bo‘lishi kerak."; else -> "" }
                             1 -> if (!offerAccepted || !personalDataConsent) "Davom etish uchun ikkala rozilikni ham belgilang." else ""
-                            2 -> when { !nameOk -> "Mijoz F.I.Sh. kamida 2 ta belgidan iborat bo‘lsin."; !phoneOk -> "Telefon raqamini to‘liq kiriting."; incomeType.isBlank() -> "Mijoz daromad toifasini tanlang."; photoData.isBlank() -> "Davom etishdan oldin mijoz yuz rasmini oling."; else -> "" }
+                            2 -> when { !nameOk -> "Mijoz F.I.Sh. kamida 2 ta belgidan iborat bo‘lsin."; !phoneOk -> "Telefon +998 va ruxsat etilgan kodlardan biri bilan, 9 xonali milliy raqam bo‘lishi kerak."; incomeType.isBlank() -> "Mijoz daromad toifasini tanlang."; photoData.isBlank() -> "Davom etishdan oldin mijoz yuz rasmini oling."; else -> "" }
                             else -> ""
                         }
                         if (problem.isBlank()) { if (step < 3) step++ else save(name.trim(), phone.trim(), address.trim(), birthDate, series, passportNumber, pinfl, photoData, incomeType, offerAccepted, personalDataConsent) }
