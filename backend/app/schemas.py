@@ -41,6 +41,12 @@ class CustomerCreate(BaseModel):
     passport_number: str = Field(pattern=r"^(AD|AB|AC|AE|AF)\d{7}$")
     pinfl: str | None = Field(default=None, pattern=r"^\d{14}$")
     phone: str = Field(min_length=13, max_length=13, pattern=r"^\+998\d{9}$")
+    address: str | None = None
+    photo_data: str | None = Field(default=None, max_length=1500000)
+    offer_accepted: bool = False
+    personal_data_consent: bool = False
+    income_type: Literal["formal", "budget", "pensioner", "informal"]
+    income_source: str | None = None
 
     @field_validator("phone")
     @classmethod
@@ -49,13 +55,6 @@ class CustomerCreate(BaseModel):
         if not value.startswith("+998") or len(value) != 13 or value[4:6] not in allowed or not value[1:].isdigit():
             raise ValueError("Telefon +998 va ruxsat etilgan operator kodi bilan kiritilishi kerak")
         return value
-    address: str | None = None
-    photo_data: str | None = Field(default=None, max_length=1500000)
-    offer_accepted: bool = False
-    personal_data_consent: bool = False
-    income_type: Literal["formal", "budget", "pensioner", "informal"]
-    income_source: str | None = None
-
 
 class CustomerOut(BaseModel):
     id: int
