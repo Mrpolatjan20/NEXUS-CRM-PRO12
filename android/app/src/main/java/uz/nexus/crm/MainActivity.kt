@@ -1065,8 +1065,12 @@ fun SorovnomaPage(session: Session, back: () -> Unit, existingCustomer: JSONObje
     var fullName by remember(existingCustomer?.optInt("id") ?: 0) { mutableStateOf(existingCustomer?.text("full_name") ?: "") }
     var phone by remember(existingCustomer?.optInt("id") ?: 0) { mutableStateOf(existingCustomer?.text("phone") ?: "") }
     var address by remember(existingCustomer?.optInt("id") ?: 0) { mutableStateOf(existingCustomer?.text("address") ?: "") }
-    var passport by remember(existingCustomer?.optInt("id") ?: 0) { mutableStateOf(existingCustomer?.text("passport_number") ?: "") }
-    var birthYear by remember(existingCustomer?.optInt("id") ?: 0) { mutableStateOf(existingCustomer?.text("birth_date")?.take(4) ?: "") }
+    var passportSeries by remember(existingCustomer?.optInt("id") ?: 0) { mutableStateOf(existingCustomer?.text("passport_number")?.take(2) ?: "") }
+    var passportNumber by remember(existingCustomer?.optInt("id") ?: 0) { mutableStateOf(existingCustomer?.text("passport_number")?.drop(2) ?: "") }
+    var birthDate by remember(existingCustomer?.optInt("id") ?: 0) {
+        mutableStateOf(existingCustomer?.text("birth_date")?.takeIf { it.length == 10 }?.let { it.substring(8,10)+"."+it.substring(5,7)+"."+it.substring(0,4) } ?: "")
+    }
+    var passportSeriesMenu by remember { mutableStateOf(false) }
     var pinfl by remember(existingCustomer?.optInt("id") ?: 0) { mutableStateOf(existingCustomer?.text("pinfl") ?: "") }
     var incomeType by remember(existingCustomer?.optInt("id") ?: 0) { mutableStateOf(existingCustomer?.text("income_type") ?: "") }
     var incomeSource by remember(existingCustomer?.optInt("id") ?: 0) { mutableStateOf(existingCustomer?.text("income_source") ?: "") }
@@ -1139,10 +1143,24 @@ fun SorovnomaPage(session: Session, back: () -> Unit, existingCustomer: JSONObje
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                     Text("MIJOZ MA’LUMOTLARI", color = Green, fontWeight = FontWeight.Bold)
                     OutlinedTextField(fullName, { fullName = it }, label = { Text("F.I.Sh.") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                    OutlinedTextField(passport, { passport = it.uppercase().filter { ch -> ch.isLetterOrDigit() }.take(9) }, label = { Text("Pasport seriya va raqami") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                    OutlinedTextField(birthYear, { birthYear = it.filter(Char::isDigit).take(4) }, label = { Text("Tug‘ilgan yil") }, modifier = Modifier.fillMaxWidth(), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                    Box(Modifier.fillMaxWidth()) {
+                        OutlinedButton(onClick = { passportSeriesMenu = true }, modifier = Modifier.fillMaxWidth()) {
+                            Text(if (passportSeries.isBlank()) "Pasport seriyasini tanlang" else "Pasport seriyasi: $passportSeries")
+                        }
+                        DropdownMenu(expanded = passportSeriesMenu, onDismissRequest = { passportSeriesMenu = false }) {
+                            listOf("AD", "AB", "AC", "AE", "AF").forEach { option ->
+                                DropdownMenuItem(text = { Text(option) }, onClick = { passportSeries = option; passportSeriesMenu = false })
+                            }
+                        }
+                    }
+                    OutlinedTextField(passportNumber, { passportNumber = it.filter(Char::isDigit).take(7) }, label = { Text("Pasport raqami (7 raqam)") }, modifier = Modifier.fillMaxWidth(), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                    OutlinedTextField(birthDate, { birthDate = it.filter { ch -> ch.isDigit() || ch == '.' }.take(10) }, label = { Text("Tug‘ilgan sana (KK.OO.YYYY)") }, placeholder = { Text("15.04.1995") }, modifier = Modifier.fillMaxWidth(), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
                     OutlinedTextField(pinfl, { pinfl = it.filter(Char::isDigit).take(14) }, label = { Text("JSHSHIR (14 raqam)") }, modifier = Modifier.fillMaxWidth(), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-                    OutlinedTextField(phone, { phone = it }, label = { Text("Telefon raqami") }, modifier = Modifier.fillMaxWidth(), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone))
+                    OutlinedTextField(phone, { raw ->
+                        val digits = raw.filter(Char::isDigit)
+                        val national = if (digits.startsWith("998")) digits.drop(3) else digits
+                        phone = if (national.isBlank()) "" else "+998" + national.take(9)
+                    }, label = { Text("Telefon raqami") }, placeholder = { Text("+998 90 123 45 67") }, modifier = Modifier.fillMaxWidth(), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone))
                     OutlinedTextField(address, { address = it }, label = { Text("Yashash manzili") }, modifier = Modifier.fillMaxWidth())
                     Divider()
                     Text("ISH JOYI VA DAROMAD KATEGORIYASI", color = Green, fontWeight = FontWeight.Bold)
@@ -1164,13 +1182,23 @@ fun SorovnomaPage(session: Session, back: () -> Unit, existingCustomer: JSONObje
                     Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(offer, { offer = it }); Text("Ommaviy oferta shartlariga roziman", fontSize = 12.sp, color = PrimaryText) }
                     Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(consent, { consent = it }); Text("Shaxsiy ma’lumotlarni qayta ishlashga roziman", fontSize = 12.sp, color = PrimaryText) }
                     Button(enabled = !busy, onClick = {
-                        if (fullName.trim().length < 2 || passport.length != 9 || birthYear.length != 4 || phone.filter(Char::isDigit).length < 7 || address.isBlank() || pinfl.length != 14 || incomeType.isBlank() || (incomeType == "informal" && incomeSource.isBlank()) || !offer || !consent) {
-                            message = "Barcha maydonlar, daromad kategoriyasi va roziliklarni to‘ldiring."
+                        val parsedBirth = runCatching { java.time.LocalDate.parse(birthDate, java.time.format.DateTimeFormatter.ofPattern("dd.MM.uuuu").withResolverStyle(java.time.format.ResolverStyle.STRICT)) }.getOrNull()
+                        val age = parsedBirth?.let { java.time.Period.between(it, java.time.LocalDate.now()).years } ?: -1
+                        val digits = phone.filter(Char::isDigit)
+                        val phonePrefix = if (digits.length >= 5) digits.substring(3, 5) else ""
+                        val phoneValid = phone.startsWith("+998") && digits.length == 12 && digits.startsWith("998") && phonePrefix in listOf("99", "87", "88", "90", "91", "95", "70", "77", "92", "93", "94", "33")
+                        if (fullName.trim().length < 2 || passportSeries !in listOf("AD", "AB", "AC", "AE", "AF") || passportNumber.length != 7 || parsedBirth == null || age !in 18..70 || phoneValid.not() || address.isBlank() || pinfl.length != 14 || incomeType.isBlank() || (incomeType == "informal" && incomeSource.isBlank()) || !offer || !consent) {
+                            message = when {
+                                parsedBirth == null -> "Tug‘ilgan sanani KK.OO.YYYY formatida to‘g‘ri kiriting."
+                                age !in 18..70 -> "Mijoz yoshi 18–70 oralig‘ida bo‘lishi kerak. Hozirgi yosh: $age."
+                                !phoneValid -> "Telefon +998 va ruxsat etilgan operator kodidan boshlanishi kerak."
+                                else -> "Pasport, F.I.Sh., manzil, JSHSHIR, daromad kategoriyasi va roziliklarni tekshiring."
+                            }
                         } else {
                             busy = true
                             scope.launch {
                                 try {
-                                    val body = JSONObject().put("full_name", fullName.trim()).put("birth_date", birthYear + "-01-01").put("passport_number", passport).put("pinfl", pinfl).put("phone", phone.trim()).put("address", address.trim()).put("income_type", incomeType).put("income_source", if (incomeSource.isBlank()) JSONObject.NULL else incomeSource).put("offer_accepted", offer).put("personal_data_consent", consent)
+                                    val body = JSONObject().put("full_name", fullName.trim()).put("birth_date", parsedBirth!!.toString()).put("passport_number", passportSeries + passportNumber).put("pinfl", pinfl).put("phone", phone.trim()).put("address", address.trim()).put("income_type", incomeType).put("income_source", if (incomeSource.isBlank()) JSONObject.NULL else incomeSource).put("offer_accepted", offer).put("personal_data_consent", consent)
                                     val result = JSONObject(api("POST", "/customers", session.token, body))
                                     customerId = result.optInt("id")
                                     if (customerId <= 0) throw Exception("Server mijoz ID raqamini qaytarmadi")
