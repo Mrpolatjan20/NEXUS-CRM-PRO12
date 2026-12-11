@@ -1588,9 +1588,9 @@ fun ContractRows(raw: String, session: Session, changed: () -> Unit, onOpenStock
             val products = o.optJSONArray("products") ?: JSONArray()
             Card(
                 Modifier.fillMaxWidth().clickable { expandedId = if (expanded) -1 else id },
-                colors = CardDefaults.cardColors(containerColor = Color.White),
+                colors = CardDefaults.cardColors(containerColor = CardSurface),
                 shape = RoundedCornerShape(24.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE3E7E5)),
+                border = androidx.compose.foundation.BorderStroke(1.dp, if (darkMode.value) Color(0xFF34445C) else Color(0xFFE3E7E5)),
                 elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
             ) {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -2234,9 +2234,16 @@ fun FinanceApplicationRows(raw: String, session: Session, changed: () -> Unit) {
             val products = o.optJSONArray("products") ?: JSONArray()
             val schedule = o.optJSONArray("schedule") ?: JSONArray()
             val guarantors = o.optJSONArray("guarantors") ?: JSONArray()
-            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = CardSurface), shape = RoundedCornerShape(15.dp)) {
-                Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text("Ariza #$id • " + o.text("customer_name"), color = Green, fontWeight = FontWeight.Bold)
+            Card(
+                Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = CardSurface),
+                shape = RoundedCornerShape(24.dp),
+                border = androidx.compose.foundation.BorderStroke(1.dp, if (darkMode.value) Color(0xFF34445C) else Color(0xFFE3E7E5)),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+            ) {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text("MOLIYALASHTIRISH ARIZASI  •  #$id", color = SecondaryText, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text(o.text("customer_name"), color = Green, fontWeight = FontWeight.Bold, fontSize = 17.sp)
                     Text("TOVARLAR", color = Green, fontWeight = FontWeight.Bold)
                     for (j in 0 until products.length()) {
                         val p = products.getJSONObject(j)
