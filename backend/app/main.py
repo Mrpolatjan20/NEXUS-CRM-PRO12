@@ -62,16 +62,16 @@ with engine.begin() as connection:
         connection.execute(text("ALTER TABLE invoices ADD COLUMN signature_data TEXT"))
     # Eski tasdiqlangan shartnomalar uchun ham chiqimni bir marta avtomatik tiklaymiz.
     connection.execute(text("""
-        INSERT INTO stock_outs (contract_id, amount, status, created_by)
-        SELECT c.id, COALESCE(c.amount, 0), 'pending', c.created_by
+        INSERT INTO stock_outs (contract_id, amount, status, created_by, created_at)
+        SELECT c.id, COALESCE(c.amount, 0), 'pending', c.created_by, CURRENT_TIMESTAMP
         FROM contracts c
         WHERE c.status = 'approved'
           AND NOT EXISTS (SELECT 1 FROM stock_outs s WHERE s.contract_id = c.id)
     """))
     # Oldin tasdiqlangan chiqimlardan faktura qolib ketgan bo‘lsa, dublikat qilmasdan yaratamiz.
     connection.execute(text("""
-        INSERT INTO invoices (supplier, contract_id, amount, status, created_by)
-        SELECT c.supplier, c.id, COALESCE(c.amount, 0), 'pending', COALESCE(s.reviewed_by, c.created_by)
+        INSERT INTO invoices (supplier, contract_id, amount, status, created_by, created_at)
+        SELECT c.supplier, c.id, COALESCE(c.amount, 0), 'pending', COALESCE(s.reviewed_by, c.created_by), CURRENT_TIMESTAMP
         FROM stock_outs s
         JOIN contracts c ON c.id = s.contract_id
         WHERE s.status = 'approved'
