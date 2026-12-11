@@ -1,6 +1,6 @@
 
 import secrets
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 from fastapi import (
     FastAPI,
@@ -21,6 +21,32 @@ from .security import (
     create_access_token,
     decode_access_token,
 )
+
+
+ALLOWED_PASSPORT_SERIES = {"AD", "AB", "AC", "AE", "AF"}
+ALLOWED_PHONE_PREFIXES = {"99", "87", "88", "90", "91", "95", "70", "77", "92", "93", "94", "33"}
+
+
+def customer_age_on(date_of_birth: date, on_date: date | None = None) -> int:
+    today = on_date or date.today()
+    if date_of_birth > today:
+        raise HTTPException(status_code=400, detail="Tug‘ilgan sana kelajakda bo‘lishi mumkin emas")
+    return today.year - date_of_birth.year - ((today.month, today.day) < (date_of_birth.month, date_of_birth.day))
+
+
+def validate_customer_identity(customer):
+    if not customer or not customer.birth_date:
+        raise HTTPException(status_code=400, detail="Mijozning tug‘ilgan sanasi kiritilmagan")
+    age = customer_age_on(customer.birth_date)
+    if not 18 <= age <= 70:
+        raise HTTPException(status_code=400, detail="Shartnoma faqat 18 yoshdan 70 yoshgacha bo‘lgan mijozga rasmiylashtiriladi")
+    passport = (customer.passport_number or "").strip().upper()
+    if len(passport) != 9 or passport[:2] not in ALLOWED_PASSPORT_SERIES or not passport[2:].isdigit():
+        raise HTTPException(status_code=400, detail="Pasport seriyasi AD, AB, AC, AE yoki AF bo‘lishi va 7 ta raqamdan iborat bo‘lishi kerak")
+    phone = (customer.phone or "").strip()
+    digits = "".join(ch for ch in phone if ch.isdigit())
+    if not phone.startswith("+998") or len(digits) != 12 or digits[:3] != "998" or digits[3:5] not in ALLOWED_PHONE_PREFIXES:
+        raise HTTPException(status_code=400, detail="Telefon +998 bilan va ruxsat etilgan operator kodi bilan kiritilishi kerak")
 
 
 Base.metadata.create_all(bind=engine)
@@ -409,8 +435,15 @@ def create_customer(
             detail="Ommaviy oferta va shaxsiy ma’lumotlarga rozilik talab qilinadi",
         )
 
+    customer_age_on(data.birth_date)
+    passport = data.passport_number.strip().upper()
+    if len(passport) != 9 or passport[:2] not in ALLOWED_PASSPORT_SERIES or not passport[2:].isdigit():
+        raise HTTPException(status_code=400, detail="Pasport seriyasi AD, AB, AC, AE yoki AF bo‘lishi va 7 ta raqamdan iborat bo‘lishi kerak")
+    digits = "".join(ch for ch in data.phone if ch.isdigit())
+    if not data.phone.startswith("+998") or len(digits) != 12 or digits[:3] != "998" or digits[3:5] not in ALLOWED_PHONE_PREFIXES:
+        raise HTTPException(status_code=400, detail="Telefon +998 bilan va ruxsat etilgan operator kodi bilan kiritilishi kerak")
     # Telefon raqami avval ro‘yxatdan o‘tgan bo‘lsa, mavjud mijozni qaytaramiz.
-    incoming_phone = "".join(ch for ch in data.phone if ch.isdigit())
+    incoming_phone = digits
     existing_customers = db.scalars(select(models.Customer).order_by(models.Customer.id.desc())).all()
     for saved_customer in existing_customers:
         saved_phone = "".join(ch for ch in (saved_customer.phone or "") if ch.isdigit())
@@ -612,6 +645,7 @@ def create_contract(data: schemas.ContractCreate, db: Session = Depends(get_db),
     customer = db.get(models.Customer, data.customer_id)
     if not customer:
         raise HTTPException(status_code=404, detail="Mijoz topilmadi")
+    validate_customer_identity(customer)
     finance = db.get(models.FinanceApplication, data.finance_application_id)
     if not finance or finance.customer_id != customer.id:
         raise HTTPException(status_code=404, detail="Mijozga tegishli moliyalashtirish arizasi topilmadi")
@@ -693,6 +727,9 @@ def review_contract(contract_id: int, data: schemas.RecordReview, db: Session = 
             if finance.status == "rejected":
                 raise HTTPException(status_code=409, detail="Moliyalashtirish arizasi rad etilgan. Shartnomani tasdiqlab bo‘lmaydi.")
             raise HTTPException(status_code=409, detail="Avval moliyalashtirish arizasini tasdiqlash kerak")
+    if data.status == "approved":
+        customer = db.get(models.Customer, contract.customer_id)
+        validate_customer_identity(customer)
     contract.status = data.status
     contract.signature_data = data.signature_data
     contract.reviewed_by = manager.id
@@ -902,6 +939,9 @@ def create_finance_application(data: schemas.FinanceApplicationCreate, db: Sessi
     customer = db.get(models.Customer, data.customer_id)
     if not customer:
         raise HTTPException(status_code=404, detail="Mijoz topilmadi")
+    validate_customer_identity(customer)
+    if data.term_months not in (3, 6, 12):
+        raise HTTPException(status_code=400, detail="Faqat 3, 6 yoki 12 oylik muddat mavjud")
     if data.income_type != customer.income_type:
         raise HTTPException(status_code=400, detail="Daromad kategoriyasi mijoz anketasidagi tanlov bilan mos bo‘lishi kerak")
 
