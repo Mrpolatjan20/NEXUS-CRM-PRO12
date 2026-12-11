@@ -1079,6 +1079,7 @@ fun SorovnomaPage(session: Session, back: () -> Unit, existingCustomer: JSONObje
     var quantity by remember { mutableStateOf("1") }
     var supplierRows by remember { mutableStateOf(JSONArray()) }
     var catalogRows by remember { mutableStateOf(JSONArray()) }
+    var catalogCategories by remember { mutableStateOf(listOf("Smartfonlar", "Maishiy texnikalar", "Qurilish mahsulotlari", "Qurilish uskunalari")) }
     var supplierMenu by remember { mutableStateOf(false) }
     var modelMenu by remember { mutableStateOf(false) }
     var modelQuery by remember { mutableStateOf("") }
@@ -1095,7 +1096,25 @@ fun SorovnomaPage(session: Session, back: () -> Unit, existingCustomer: JSONObje
     var consent by remember { mutableStateOf(false) }
     LaunchedEffect(session.token) {
         try { supplierRows = JSONArray(api("GET", "/suppliers", session.token)) } catch (_: Exception) { supplierRows = JSONArray() }
-        try { catalogRows = JSONObject(api("GET", "/catalog", session.token)).optJSONArray("items") ?: JSONArray() } catch (_: Exception) { catalogRows = JSONArray() }
+        try {
+            val catalogResponse = JSONObject(api("GET", "/catalog", session.token))
+            catalogRows = catalogResponse.optJSONArray("items") ?: JSONArray()
+            val serverCategories = catalogResponse.optJSONArray("categories")
+            val loadedCategories = mutableListOf<String>()
+            if (serverCategories != null) {
+                for (i in 0 until serverCategories.length()) {
+                    val name = serverCategories.optString(i).trim()
+                    if (name.isNotBlank() && loadedCategories.none { it.equals(name, ignoreCase = true) }) loadedCategories.add(name)
+                }
+            }
+            if (loadedCategories.isEmpty()) {
+                for (i in 0 until catalogRows.length()) {
+                    val name = catalogRows.optJSONObject(i)?.optString("category")?.trim().orEmpty()
+                    if (name.isNotBlank() && loadedCategories.none { it.equals(name, ignoreCase = true) }) loadedCategories.add(name)
+                }
+            }
+            if (loadedCategories.isNotEmpty()) catalogCategories = loadedCategories
+        } catch (_: Exception) { catalogRows = JSONArray() }
     }
     val incomeOptions = listOf("formal" to "Rasmiy", "budget" to "Byudjet", "pensioner" to "Pensioner", "informal" to "Norasmiy daromad egasi")
     val creditLimit = when (incomeType) { "budget" -> 25000000; "formal" -> 15000000; "pensioner" -> 10000000; else -> 4000000 }
@@ -1195,9 +1214,17 @@ fun SorovnomaPage(session: Session, back: () -> Unit, existingCustomer: JSONObje
                                     onDismissRequest = { showCategoryMenu = false },
                                     modifier = Modifier.background(CardSurface)
                                 ) {
-                                    listOf("Smartfonlar", "Maishiy texnikalar", "Qurilish mahsulotlari", "Qurilish uskunalari").forEach { value ->
+                                    catalogCategories.forEach { value ->
+                                        val categoryCount = (0 until catalogRows.length()).count { index ->
+                                            catalogRows.optJSONObject(index)?.optString("category")?.trim().equals(value.trim(), ignoreCase = true)
+                                        }
                                         DropdownMenuItem(
-                                            text = { Text(value, color = PrimaryText) },
+                                            text = {
+                                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                                    Text(value, color = PrimaryText, modifier = Modifier.weight(1f))
+                                                    Text(categoryCount.toString(), color = SecondaryText, fontSize = 11.sp)
+                                                }
+                                            },
                                             onClick = {
                                                 category = value
                                                 productName = ""
@@ -1250,8 +1277,11 @@ fun SorovnomaPage(session: Session, back: () -> Unit, existingCustomer: JSONObje
                             Box {
                                 OutlinedTextField(modelQuery.ifBlank { productName }, { modelQuery = it; modelMenu = true }, label = { Text("Katalogdan mahsulot qidiring") }, placeholder = { Text("Masalan: iPhone 16 256 GB") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                                 val matches = (0 until catalogRows.length()).map { catalogRows.getJSONObject(it) }.filter { p ->
-                                    p.optString("category") == category && (modelQuery.isBlank() || p.optString("name").contains(modelQuery, ignoreCase = true))
-                                }.take(25)
+                                    p.optString("category").trim().equals(category.trim(), ignoreCase = true) &&
+                                        (modelQuery.isBlank() ||
+                                            p.optString("name").contains(modelQuery.trim(), ignoreCase = true) ||
+                                            p.optString("brand").contains(modelQuery.trim(), ignoreCase = true))
+                                }.take(40)
                                 DropdownMenu(expanded = modelMenu && matches.isNotEmpty(), onDismissRequest = { modelMenu = false }) {
                                     matches.forEach { p -> DropdownMenuItem(text = { Text(p.optString("name")) }, onClick = { productName = p.optString("name"); modelQuery = productName; category = p.optString("category"); modelMenu = false }) }
                                 }
