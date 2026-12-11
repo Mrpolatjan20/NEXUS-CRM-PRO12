@@ -1,6 +1,7 @@
 
 import secrets
 from datetime import date, datetime, timezone
+from zoneinfo import ZoneInfo
 
 from fastapi import (
     FastAPI,
@@ -28,7 +29,7 @@ ALLOWED_PHONE_PREFIXES = {"99", "87", "88", "90", "91", "95", "70", "77", "92", 
 
 
 def customer_age_on(date_of_birth: date, on_date: date | None = None) -> int:
-    today = on_date or date.today()
+    today = on_date or datetime.now(ZoneInfo("Asia/Tashkent")).date()
     if date_of_birth > today:
         raise HTTPException(status_code=400, detail="Tug‘ilgan sana kelajakda bo‘lishi mumkin emas")
     return today.year - date_of_birth.year - ((today.month, today.day) < (date_of_birth.month, date_of_birth.day))
