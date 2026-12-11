@@ -2,7 +2,7 @@
 from datetime import date, datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 Role = Literal["operator", "manager", "admin"]
@@ -37,10 +37,18 @@ class UserOut(BaseModel):
 
 class CustomerCreate(BaseModel):
     full_name: str = Field(min_length=2, max_length=150)
-    birth_date: date | None = None
-    passport_number: str | None = None
+    birth_date: date
+    passport_number: str = Field(pattern=r"^(AD|AB|AC|AE|AF)\d{7}$")
     pinfl: str | None = Field(default=None, pattern=r"^\d{14}$")
-    phone: str = Field(min_length=7, max_length=30)
+    phone: str = Field(min_length=13, max_length=13, pattern=r"^\+998\d{9}$")
+
+    @field_validator("phone")
+    @classmethod
+    def validate_uzbek_mobile(cls, value: str) -> str:
+        allowed = {"99", "87", "88", "90", "91", "95", "70", "77", "92", "93", "94", "33"}
+        if not value.startswith("+998") or len(value) != 13 or value[4:6] not in allowed or not value[1:].isdigit():
+            raise ValueError("Telefon +998 va ruxsat etilgan operator kodi bilan kiritilishi kerak")
+        return value
     address: str | None = None
     photo_data: str | None = Field(default=None, max_length=1500000)
     offer_accepted: bool = False
@@ -133,7 +141,7 @@ class FinanceGuarantorIn(BaseModel):
 class FinanceApplicationCreate(BaseModel):
     customer_id: int
     income_type: Literal["informal", "budget", "formal", "pensioner"] = "informal"
-    term_months: int = Field(default=12, ge=1, le=36)
+    term_months: Literal[3, 6, 12] = 12
     payment_day: int = Field(default=1, ge=1, le=28)
     products: list[FinanceProductIn] = Field(min_length=1, max_length=30)
     guarantors: list[FinanceGuarantorIn] = Field(default_factory=list, max_length=5)
