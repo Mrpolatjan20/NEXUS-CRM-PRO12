@@ -525,7 +525,7 @@ fun MainDashboard(session: Session, logout: () -> Unit) {
                     onClick = { scope.launch { drawerState.close() }; logout() },
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp)
                 )
-                Text("Dastur versiyasi: 1.0.2", color = SecondaryText, fontSize = 12.sp, modifier = Modifier.fillMaxWidth().padding(bottom = 18.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                Text("Dastur versiyasi: 2.0.3", color = SecondaryText, fontSize = 12.sp, modifier = Modifier.fillMaxWidth().padding(bottom = 18.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             }
         }
     ) {
@@ -544,7 +544,7 @@ fun MainDashboard(session: Session, logout: () -> Unit) {
                         "customers" -> "Mijozlar"
                         "search" -> "Mijoz qidirish"
                         "workflow" -> "So‘rovnoma"
-                        "home" -> "Collaborator"
+                        "home" -> "Bosh sahifa"
                         else -> "Mrpolatjan CRM"
                     }
                     Text(sectionTitle, color = if (page == "home") Color(0xFF08A843) else Color(0xFF111111), fontSize = 21.sp, fontWeight = FontWeight.Bold)
@@ -642,40 +642,64 @@ private fun BottomCrmTab(icon: String, label: String, selected: Boolean, onClick
 
 @Composable
 private fun CRMHomeLanding(onSearch: () -> Unit, onCreate: () -> Unit, onHelp: () -> Unit) {
-    Box(Modifier.fillMaxSize()) {
-        Column(
-            Modifier.fillMaxWidth().align(Alignment.Center).padding(horizontal = 26.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Card(
+            Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = if (darkMode.value) Color(0xFF20334A) else Color(0xFF087D3B))
         ) {
-            Box(
-                Modifier.size(150.dp).clip(androidx.compose.foundation.shape.CircleShape)
-                    .background(Color(0xFFEAEAF0)).clickable(onClick = onSearch),
-                contentAlignment = Alignment.Center
-            ) {
-                Text("⌕", color = Color(0xFF858B87), fontSize = 76.sp)
+            Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                Text("MRPOLATJAN CRM", color = Color.White.copy(alpha = 0.78f), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text("Savdo va mijozlar boshqaruvi", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                Text("Mijozni toping yoki yangi muddatli to‘lov arizasini boshlang.", color = Color.White.copy(alpha = 0.88f), fontSize = 13.sp, lineHeight = 19.sp)
+                Spacer(Modifier.height(4.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Button(onClick = onSearch, colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF087D3B))) {
+                        Text("Mijozni qidirish", fontWeight = FontWeight.Bold)
+                    }
+                    OutlinedButton(onClick = onCreate, border = androidx.compose.foundation.BorderStroke(1.dp, Color.White), colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)) {
+                        Text("+ Yangi ariza")
+                    }
+                }
             }
-            Spacer(Modifier.height(24.dp))
-            Text("Mijoz qidiring", color = Color(0xFF242424), fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(12.dp))
-            Text("Mijozni topish uchun yuqoridagi qidiruvdan foydalaning", color = Color(0xFF8A8F8B), fontSize = 15.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, lineHeight = 23.sp)
         }
-        Column(
-            Modifier.align(Alignment.BottomEnd).padding(end = 22.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            FloatingActionButton(
-                onClick = onHelp,
-                containerColor = Color(0xFF08B84A),
-                contentColor = Color.White,
-                shape = androidx.compose.foundation.shape.CircleShape
-            ) { Text("?", fontSize = 27.sp, fontWeight = FontWeight.Medium) }
-            FloatingActionButton(
-                onClick = onCreate,
-                containerColor = Color(0xFF08B84A),
-                contentColor = Color.White,
-                shape = androidx.compose.foundation.shape.CircleShape
-            ) { Text("+", fontSize = 34.sp, fontWeight = FontWeight.Light) }
+        Text("TEZKOR AMALLAR", color = SecondaryText, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Card(Modifier.weight(1f).clickable(onClick = onSearch), colors = CardDefaults.cardColors(containerColor = CardSurface), shape = RoundedCornerShape(18.dp)) {
+                Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("⌕", color = Green, fontSize = 30.sp)
+                    Text("Mijozni topish", color = PrimaryText, fontWeight = FontWeight.Bold)
+                    Text("Telefon raqami orqali", color = SecondaryText, fontSize = 11.sp)
+                }
+            }
+            Card(Modifier.weight(1f).clickable(onClick = onCreate), colors = CardDefaults.cardColors(containerColor = CardSurface), shape = RoundedCornerShape(18.dp)) {
+                Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("＋", color = Green, fontSize = 30.sp)
+                    Text("Yangi so‘rovnoma", color = PrimaryText, fontWeight = FontWeight.Bold)
+                    Text("Bosqichma-bosqich rasmiylashtirish", color = SecondaryText, fontSize = 11.sp)
+                }
+            }
+        }
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = CardSurface), shape = RoundedCornerShape(18.dp)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("ISH JARAYONI", color = Green, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                val steps = listOf("01" to "Mijoz anketasi", "02" to "Skoring va moliyalashtirish", "03" to "Shartnoma va imzo", "04" to "Chiqim va faktura")
+                steps.forEachIndexed { index, step ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(30.dp).clip(RoundedCornerShape(9.dp)).background(Green.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
+                            Text(step.first, color = Green, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Text(step.second, color = PrimaryText, fontSize = 13.sp, modifier = Modifier.weight(1f).padding(start = 11.dp))
+                        if (index < steps.lastIndex) Text("›", color = SecondaryText, fontSize = 20.sp)
+                    }
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            TextButton(onClick = onHelp) { Text("Yordam va qo‘llanma") }
         }
     }
 }
