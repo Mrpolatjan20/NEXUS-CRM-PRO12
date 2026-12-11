@@ -627,6 +627,14 @@ def create_contract(data: schemas.ContractCreate, db: Session = Depends(get_db),
     supplier_names = set(supplier_values)
     if len(supplier_names) != 1 or data.supplier.strip() not in supplier_names:
         raise HTTPException(status_code=400, detail="Barcha mahsulotlar bitta ta'minotchiga tegishli bo'lishi kerak")
+    registered_supplier = db.scalar(
+        select(models.Supplier.id).where(
+            models.Supplier.name == data.supplier.strip(),
+            models.Supplier.is_active == True,
+        )
+    )
+    if not registered_supplier:
+        raise HTTPException(status_code=409, detail="Tanlangan ta'minotchi administrator ro'yxatida faol emas")
     products_total = round(sum(float(p.unit_price) * int(p.quantity) for p in products))
     if products_total != round(float(finance.base_amount)):
         raise HTTPException(status_code=409, detail="Ariza summasi mahsulotlar narxi va miqdori yig'indisiga mos emas")
