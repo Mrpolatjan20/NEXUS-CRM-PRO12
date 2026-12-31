@@ -1076,6 +1076,10 @@ fun SorovnomaPage(session: Session, back: () -> Unit, existingCustomer: JSONObje
     var incomeSource by remember(existingCustomer?.optInt("id") ?: 0) { mutableStateOf(existingCustomer?.text("income_source") ?: "") }
     var customerId by remember(existingCustomer?.optInt("id") ?: 0) { mutableIntStateOf(existingCustomer?.optInt("id") ?: 0) }
     var contractCode by remember { mutableStateOf("") }
+    var deviceImei by remember { mutableStateOf("") }
+    var deviceBrand by remember { mutableStateOf("") }
+    var deviceModel by remember { mutableStateOf("") }
+    var deviceConsent by remember { mutableStateOf(false) }
     var productName by remember { mutableStateOf("") }
     var category by remember { mutableStateOf("Smartfonlar") }
     var supplier by remember { mutableStateOf("") }
@@ -1327,6 +1331,13 @@ fun SorovnomaPage(session: Session, back: () -> Unit, existingCustomer: JSONObje
                             }
                             Text("Tarif ustamasi: " + markup + "%", color = PrimaryText)
                             OutlinedTextField(paymentDay, { paymentDay = it.filter(Char::isDigit).take(2) }, label = { Text("To‘lov sanasi (kun)") }, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                            Divider()
+                            Text("NEXUS MDM — QURILMA RO‘YXATI", color = Green, fontWeight = FontWeight.Bold)
+                            Text("Qurilma ma’lumotlari faqat shartnoma tasdiqlangach MDM serveriga yuboriladi. Bu yashirin bloklash yoki masofadan boshqarish vakolatini bermaydi.", color = SecondaryText, fontSize = 12.sp)
+                            OutlinedTextField(deviceImei, { deviceImei = it.filter(Char::isDigit).take(15) }, label = { Text("Qurilma IMEI (15 raqam)") }, modifier = Modifier.fillMaxWidth(), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                            OutlinedTextField(deviceBrand, { deviceBrand = it }, label = { Text("Qurilma brendi") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                            OutlinedTextField(deviceModel, { deviceModel = it }, label = { Text("Qurilma modeli") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                            Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(deviceConsent, { deviceConsent = it }); Text("Mijoz qurilma ma’lumotlarini NEXUS MDM tizimida ro‘yxatdan o‘tkazishga rozilik berdi.", fontSize = 12.sp, color = PrimaryText) }
                             Text("Shartnoma fayli shartnoma yaratilgach shakllantiriladi.", color = SecondaryText, fontSize = 12.sp)
                         }
                         else -> {
@@ -1345,8 +1356,8 @@ fun SorovnomaPage(session: Session, back: () -> Unit, existingCustomer: JSONObje
                     Text("Kredit limiti: " + money(creditLimit.toDouble()) + " UZS", color = SecondaryText)
                     if (message.isNotBlank()) Text(message, color = Color.Red, fontSize = 12.sp)
                     Button(enabled = !busy, onClick = {
-                        if (productName.trim().length < 2 || supplier.trim().length < 2 || (quantity.toIntOrNull() ?: 0) < 1 || (price.toDoubleOrNull() ?: 0.0) <= 0 || base > creditLimit || (paymentDay.toIntOrNull() ?: 0) !in 1..28 || (guarantorName.isNotBlank() && guarantorPhone.filter(Char::isDigit).length < 7)) {
-                            message = "Tovar, ta’minotchi, narx, limit, to‘lov kuni yoki kafil ma’lumotlarini tekshiring."
+                        if (productName.trim().length < 2 || supplier.trim().length < 2 || (quantity.toIntOrNull() ?: 0) < 1 || (price.toDoubleOrNull() ?: 0.0) <= 0 || base > creditLimit || (paymentDay.toIntOrNull() ?: 0) !in 1..28 || (guarantorName.isNotBlank() && guarantorPhone.filter(Char::isDigit).length < 7) || deviceImei.length != 15 || deviceBrand.trim().length < 2 || deviceModel.trim().isBlank() || !deviceConsent) {
+                            message = "Tovar, ta’minotchi, narx, limit, IMEI (15 raqam), brend, model va mijoz roziligini tekshiring."
                         } else {
                             busy = true
                             scope.launch {
@@ -1357,7 +1368,7 @@ fun SorovnomaPage(session: Session, back: () -> Unit, existingCustomer: JSONObje
                                     val finance = JSONObject(api("POST", "/finance-applications", session.token, financeBody))
                                     val financeId = finance.optInt("id")
                                     if (financeId <= 0) throw Exception("Moliyalashtirish ID raqami qaytmadi")
-                                    val contract = JSONObject(api("POST", "/contracts", session.token, JSONObject().put("customer_id", customerId).put("finance_application_id", financeId).put("supplier", supplier.trim())))
+                                    val contract = JSONObject(api("POST", "/contracts", session.token, JSONObject().put("customer_id", customerId).put("finance_application_id", financeId).put("supplier", supplier.trim()).put("device_imei", deviceImei).put("device_brand", deviceBrand.trim()).put("device_model", deviceModel.trim()).put("device_consent", deviceConsent)))
                                     contractCode = contract.optString("contract_code")
                                     if (contractCode.isBlank()) throw Exception("Shartnoma raqami qaytmadi")
                                     message = "Shartnoma yaratildi: " + contractCode
