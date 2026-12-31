@@ -104,6 +104,10 @@ class ContractCreate(BaseModel):
     customer_id: int
     finance_application_id: int
     supplier: str = Field(min_length=2, max_length=200)
+    device_imei: str = Field(pattern=r"^\d{15}$")
+    device_brand: str = Field(min_length=2, max_length=40)
+    device_model: str = Field(min_length=1, max_length=80)
+    device_consent: bool
 
 
 class RecordReview(BaseModel):
