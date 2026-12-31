@@ -1,0 +1,24 @@
+name: NEXUS MDM checks
+on:
+  push:
+    branches: [nexus-mdm]
+    paths:
+      - "mdm/**"
+      - ".github/workflows/nexus-mdm.yml"
+  pull_request:
+    branches: [nexus-mdm]
+    paths:
+      - "mdm/**"
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mdm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - run: python -m compileall -q app
