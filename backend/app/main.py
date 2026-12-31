@@ -1,5 +1,8 @@
 
 import secrets
+import json
+import urllib.request
+import urllib.error
 from datetime import date, datetime, timezone
 from zoneinfo import ZoneInfo
 
@@ -74,6 +77,18 @@ with engine.begin() as connection:
         connection.execute(text("ALTER TABLE contracts ADD COLUMN amount FLOAT"))
     if "supplier" not in contracts_columns:
         connection.execute(text("ALTER TABLE contracts ADD COLUMN supplier VARCHAR(200)"))
+    if "device_imei" not in contracts_columns:
+        connection.execute(text("ALTER TABLE contracts ADD COLUMN device_imei VARCHAR(15)"))
+    if "device_brand" not in contracts_columns:
+        connection.execute(text("ALTER TABLE contracts ADD COLUMN device_brand VARCHAR(40)"))
+    if "device_model" not in contracts_columns:
+        connection.execute(text("ALTER TABLE contracts ADD COLUMN device_model VARCHAR(80)"))
+    if "device_consent" not in contracts_columns:
+        connection.execute(text("ALTER TABLE contracts ADD COLUMN device_consent BOOLEAN NOT NULL DEFAULT 0"))
+    if "mdm_sync_status" not in contracts_columns:
+        connection.execute(text("ALTER TABLE contracts ADD COLUMN mdm_sync_status VARCHAR(20) NOT NULL DEFAULT 'not_sent'"))
+    if "mdm_sync_error" not in contracts_columns:
+        connection.execute(text("ALTER TABLE contracts ADD COLUMN mdm_sync_error TEXT"))
     stock_outs_columns = {column["name"] for column in inspect(engine).get_columns("stock_outs")}
     if "signature_data" not in stock_outs_columns:
         connection.execute(text("ALTER TABLE stock_outs ADD COLUMN signature_data TEXT"))
@@ -148,6 +163,36 @@ def require_roles(*roles):
         return user
 
     return checker
+
+
+def sync_contract_device(contract, customer):
+    if not contract.device_imei or not contract.device_consent:
+        contract.mdm_sync_status = "not_sent"
+        contract.mdm_sync_error = "IMEI yoki mijoz roziligi mavjud emas"
+        return False
+    if not settings.nexus_mdm_token:
+        contract.mdm_sync_status = "failed"
+        contract.mdm_sync_error = "CRM serverida NEXUS_MDM_TOKEN sozlanmagan"
+        return False
+    payload = {"imei": contract.device_imei, "brand": contract.device_brand, "model": contract.device_model,
+               "customer_name": customer.full_name, "customer_phone": customer.phone,
+               "contract_no": contract.contract_code, "consent_recorded": True}
+    request = urllib.request.Request(settings.nexus_mdm_url.rstrip("/") + "/devices",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json", "X-Nexus-Token": settings.nexus_mdm_token}, method="POST")
+    try:
+        with urllib.request.urlopen(request, timeout=8) as response:
+            if response.status not in (200, 201): raise RuntimeError("MDM HTTP " + str(response.status))
+        contract.mdm_sync_status = "synced"; contract.mdm_sync_error = None
+        return True
+    except urllib.error.HTTPError as exc:
+        if exc.code == 409:
+            contract.mdm_sync_status = "synced"; contract.mdm_sync_error = None
+            return True
+        contract.mdm_sync_status = "failed"; contract.mdm_sync_error = "MDM HTTP " + str(exc.code)
+    except Exception as exc:
+        contract.mdm_sync_status = "failed"; contract.mdm_sync_error = str(exc)[:250]
+    return False
 
 
 def add_audit(db, user_id, action, details=None):
@@ -673,7 +718,9 @@ def create_contract(data: schemas.ContractCreate, db: Session = Depends(get_db),
     products_total = round(sum(float(p.unit_price) * int(p.quantity) for p in products))
     if products_total != round(float(finance.base_amount)):
         raise HTTPException(status_code=409, detail="Ariza summasi mahsulotlar narxi va miqdori yig'indisiga mos emas")
-    contract = models.Contract(contract_code="1000" + f"{secrets.randbelow(1000000):06d}", customer_id=customer.id, finance_application_id=finance.id, amount=finance.base_amount, supplier=data.supplier.strip(), status="pending", created_by=user.id)
+    if not data.device_consent:
+        raise HTTPException(status_code=400, detail="Qurilmani ro‘yxatdan o‘tkazish uchun mijoz roziligi talab qilinadi")
+    contract = models.Contract(contract_code="1000" + f"{secrets.randbelow(1000000):06d}", customer_id=customer.id, finance_application_id=finance.id, amount=finance.base_amount, supplier=data.supplier.strip(), device_imei=data.device_imei, device_brand=data.device_brand.strip(), device_model=data.device_model.strip(), device_consent=data.device_consent, status="pending", created_by=user.id)
     db.add(contract)
     db.flush()
     add_audit(db, user.id, "contract_requested", f"Shartnoma kodi: {contract.contract_code}")
@@ -745,7 +792,25 @@ def review_contract(contract_id: int, data: schemas.RecordReview, db: Session = 
             add_audit(db, manager.id, "stock_out_auto_created", f"Shartnoma {contract.contract_code}; chiqim avtomatik yaratildi")
     add_audit(db, manager.id, "contract_reviewed", f"Kod: {contract.contract_code}; status: {data.status}; izoh: {data.comment or ''}")
     db.commit()
-    return {"id": contract.id, "status": contract.status, "stock_out_created": data.status == "approved"}
+    mdm_synced = False
+    if data.status == "approved":
+        db.refresh(contract)
+        customer = db.get(models.Customer, contract.customer_id)
+        if customer:
+            mdm_synced = sync_contract_device(contract, customer)
+            db.commit()
+    return {"id": contract.id, "status": contract.status, "stock_out_created": data.status == "approved", "mdm_sync_status": contract.mdm_sync_status, "mdm_synced": mdm_synced}
+
+
+@app.post("/contracts/{contract_id}/mdm-retry")
+def retry_contract_mdm(contract_id: int, db: Session = Depends(get_db), manager=Depends(require_roles("manager", "admin"))):
+    contract = db.get(models.Contract, contract_id)
+    if not contract: raise HTTPException(status_code=404, detail="Shartnoma topilmadi")
+    if contract.status != "approved": raise HTTPException(status_code=409, detail="Faqat tasdiqlangan shartnoma MDMga yuboriladi")
+    customer = db.get(models.Customer, contract.customer_id)
+    ok = sync_contract_device(contract, customer)
+    db.commit()
+    return {"id": contract.id, "mdm_sync_status": contract.mdm_sync_status, "mdm_synced": ok, "error": contract.mdm_sync_error}
 
 
 # Chiqim tovarlar
