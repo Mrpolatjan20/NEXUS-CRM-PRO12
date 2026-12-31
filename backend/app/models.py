@@ -102,6 +102,12 @@ class Contract(Base):
     finance_application_id: Mapped[int | None] = mapped_column(ForeignKey("finance_applications.id"), nullable=True)
     amount: Mapped[float | None] = mapped_column(Float, nullable=True)
     supplier: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    device_imei: Mapped[str | None] = mapped_column(String(15), nullable=True, index=True)
+    device_brand: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    device_model: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    device_consent: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    mdm_sync_status: Mapped[str] = mapped_column(String(20), default="not_sent", nullable=False)
+    mdm_sync_error: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
 class StockOut(Base):
