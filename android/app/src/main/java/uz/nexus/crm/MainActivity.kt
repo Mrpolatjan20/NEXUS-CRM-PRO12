@@ -62,6 +62,10 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import java.util.Calendar
 
 private fun normalizePassportSeries(value: String): String =
     value.uppercase()
@@ -1080,6 +1084,29 @@ fun SorovnomaPage(session: Session, back: () -> Unit, existingCustomer: JSONObje
     var deviceBrand by remember { mutableStateOf("") }
     var deviceModel by remember { mutableStateOf("") }
     var deviceConsent by remember { mutableStateOf(false) }
+    var imeiScanBusy by remember { mutableStateOf(false) }
+    var imeiScanMessage by remember { mutableStateOf("") }
+    val imeiCameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
+        if (bitmap == null) {
+            imeiScanMessage = "Rasm olinmadi. Qayta urinib ko‘ring."
+        } else {
+            imeiScanBusy = true
+            imeiScanMessage = "IMEI aniqlanmoqda…"
+            val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+            recognizer.process(InputImage.fromBitmap(bitmap, 0))
+                .addOnSuccessListener { result ->
+                    val candidates = Regex("(?<!\\d)\\d{15}(?!\\d)").findAll(result.text.replace(" ", "").replace("-", "")).map { it.value }.toList()
+                    if (candidates.isNotEmpty()) {
+                        deviceImei = candidates.first()
+                        imeiScanMessage = if (candidates.size > 1) "Birinchi IMEI topildi. Ikkinchi SIM IMEI bo‘lsa, tekshirib oling." else "IMEI aniqlandi. Raqamni tekshirib tasdiqlang."
+                    } else {
+                        imeiScanMessage = "15 xonali IMEI topilmadi. Yorliqni yaqinroq va tiniq rasmga oling."
+                    }
+                }
+                .addOnFailureListener { imeiScanMessage = "Rasmdan IMEI o‘qilmadi. Qayta urinib ko‘ring." }
+                .addOnCompleteListener { imeiScanBusy = false; bitmap.recycle(); recognizer.close() }
+        }
+    }
     var productName by remember { mutableStateOf("") }
     var category by remember { mutableStateOf("Smartfonlar") }
     var supplier by remember { mutableStateOf("") }
@@ -1334,7 +1361,11 @@ fun SorovnomaPage(session: Session, back: () -> Unit, existingCustomer: JSONObje
                             Divider()
                             Text("NEXUS MDM — QURILMA RO‘YXATI", color = Green, fontWeight = FontWeight.Bold)
                             Text("Qurilma ma’lumotlari faqat shartnoma tasdiqlangach MDM serveriga yuboriladi. Bu yashirin bloklash yoki masofadan boshqarish vakolatini bermaydi.", color = SecondaryText, fontSize = 12.sp)
-                            OutlinedTextField(deviceImei, { deviceImei = it.filter(Char::isDigit).take(15) }, label = { Text("Qurilma IMEI (15 raqam)") }, modifier = Modifier.fillMaxWidth(), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                            OutlinedTextField(deviceImei, { deviceImei = it.filter(Char::isDigit).take(15) }, label = { Text("Qurilma IMEI (15 raqam)") }, modifier = Modifier.fillMaxWidth(), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), readOnly = false)
+                            OutlinedButton(onClick = { imeiCameraLauncher.launch(null) }, enabled = !imeiScanBusy, modifier = Modifier.fillMaxWidth()) {
+                                Text(if (imeiScanBusy) "IMEI aniqlanmoqda…" else "📷 IMEI NI RASMDAN ANIQLASH")
+                            }
+                            if (imeiScanMessage.isNotBlank()) Text(imeiScanMessage, color = if (deviceImei.length == 15) Green else SecondaryText, fontSize = 12.sp)
                             OutlinedTextField(deviceBrand, { deviceBrand = it }, label = { Text("Qurilma brendi") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                             OutlinedTextField(deviceModel, { deviceModel = it }, label = { Text("Qurilma modeli") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                             Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(deviceConsent, { deviceConsent = it }); Text("Mijoz qurilma ma’lumotlarini NEXUS MDM tizimida ro‘yxatdan o‘tkazishga rozilik berdi.", fontSize = 12.sp, color = PrimaryText) }
@@ -1418,10 +1449,12 @@ fun ApiPage(session: Session, page: String, back: () -> Unit, selectedContractCo
     var loading by remember(page) { mutableStateOf(true) }
     var error by remember(page) { mutableStateOf("") }
     var refresh by remember(page) { mutableIntStateOf(0) }
+    var selectedContractDate by remember(page) { mutableStateOf(java.time.LocalDate.now(java.time.ZoneId.of("Asia/Tashkent")).toString()) }
+    var showContractDatePicker by remember { mutableStateOf(false) }
     var dialog by remember(page) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
-    LaunchedEffect(page, refresh) {
+    LaunchedEffect(page, refresh, selectedContractDate) {
         loading = true
         error = ""
         try {
@@ -1432,7 +1465,7 @@ fun ApiPage(session: Session, page: String, back: () -> Unit, selectedContractCo
                 "suppliers" -> api("GET", "/suppliers", session.token)
                 "audit" -> api("GET", "/audit", session.token)
                 "reports" -> api("GET", "/reports/summary", session.token)
-                "contracts" -> api("GET", "/contracts", session.token)
+                "contracts" -> api("GET", "/contracts?contract_date=" + selectedContractDate, session.token)
                 "stock" -> api("GET", "/stock-outs", session.token)
                 "invoices" -> api("GET", "/invoices", session.token)
                 else -> "[]"
@@ -1475,6 +1508,14 @@ fun ApiPage(session: Session, page: String, back: () -> Unit, selectedContractCo
                 }
                 "search" -> CustomerSearchRows(session, onUseCustomerForContract)
                 "contracts" -> {
+                    Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Shartnomalar sanasi", color = SecondaryText, fontSize = 12.sp)
+                            Text(selectedContractDate, color = Green, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                        }
+                        OutlinedButton(onClick = { showContractDatePicker = true }) { Text("▦ Kalendar") }
+                        Text("↻", color = Green, fontSize = 23.sp, modifier = Modifier.clickable { refresh++ }.padding(start = 12.dp, end = 4.dp))
+                    }
                     ActionButton("＋ Yangi mijoz va shartnoma") { onStartWorkflow() }
                     ContractRows(raw, session, { refresh++ }, onOpenStock, onOpenFinanceApplications)
                 }
@@ -1495,6 +1536,15 @@ fun ApiPage(session: Session, page: String, back: () -> Unit, selectedContractCo
         }
     }
 
+    if (showContractDatePicker) {
+        val initial = try { java.time.LocalDate.parse(selectedContractDate) } catch (_: Exception) { java.time.LocalDate.now(java.time.ZoneId.of("Asia/Tashkent")) }
+        android.app.DatePickerDialog(
+            LocalContext.current,
+            { _, year, month, day -> selectedContractDate = "%04d-%02d-%02d".format(year, month + 1, day); refresh++ },
+            initial.year, initial.monthValue - 1, initial.dayOfMonth
+        ).apply { setOnDismissListener { showContractDatePicker = false } }.show()
+        showContractDatePicker = false
+    }
     if (dialog) {
         when (page) {
             "customers", "workflow" -> CustomerForm(
