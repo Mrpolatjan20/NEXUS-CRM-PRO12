@@ -1086,25 +1086,38 @@ fun SorovnomaPage(session: Session, back: () -> Unit, existingCustomer: JSONObje
     var deviceConsent by remember { mutableStateOf(false) }
     var imeiScanBusy by remember { mutableStateOf(false) }
     var imeiScanMessage by remember { mutableStateOf("") }
-    val imeiCameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
-        if (bitmap == null) {
-            imeiScanMessage = "Rasm olinmadi. Qayta urinib ko‘ring."
-        } else {
-            imeiScanBusy = true
-            imeiScanMessage = "IMEI aniqlanmoqda…"
+    var showImeiCamera by remember { mutableStateOf(false) }
+    val imeiContext = LocalContext.current
+    val imeiCameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) showImeiCamera = true
+        else imeiScanMessage = "IMEI ni suratga olish uchun kameraga ruxsat bering."
+    }
+    fun processImeiPhoto(bitmap: Bitmap) {
+        imeiScanBusy = true
+        imeiScanMessage = "IMEI aniqlanmoqda…"
+        try {
             val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
             recognizer.process(InputImage.fromBitmap(bitmap, 0))
                 .addOnSuccessListener { result ->
-                    val candidates = Regex("(?<!\\d)\\d{15}(?!\\d)").findAll(result.text.replace(" ", "").replace("-", "")).map { it.value }.toList()
+                    val digits = result.text.replace(Regex("[^0-9]"), "")
+                    val candidates = Regex("\\d{15}").findAll(digits).map { it.value }.toList()
                     if (candidates.isNotEmpty()) {
                         deviceImei = candidates.first()
                         imeiScanMessage = if (candidates.size > 1) "Birinchi IMEI topildi. Ikkinchi SIM IMEI bo‘lsa, tekshirib oling." else "IMEI aniqlandi. Raqamni tekshirib tasdiqlang."
-                    } else {
-                        imeiScanMessage = "15 xonali IMEI topilmadi. Yorliqni yaqinroq va tiniq rasmga oling."
-                    }
+                    } else imeiScanMessage = "15 xonali IMEI topilmadi. Yorliqni yaqinroq va tiniq rasmga oling."
                 }
                 .addOnFailureListener { imeiScanMessage = "Rasmdan IMEI o‘qilmadi. Qayta urinib ko‘ring." }
-                .addOnCompleteListener { imeiScanBusy = false; bitmap.recycle(); recognizer.close() }
+                .addOnCompleteListener { imeiScanBusy = false; if (!bitmap.isRecycled) bitmap.recycle(); recognizer.close() }
+        } catch (e: Exception) {
+            imeiScanBusy = false
+            if (!bitmap.isRecycled) bitmap.recycle()
+            imeiScanMessage = "Rasmni qayta ishlashda xato. Yana urinib ko‘ring."
+            android.util.Log.e("MrpolatjanCRM", "IMEI OCR failed", e)
+        }
+    }
+    if (showImeiCamera) {
+        Dialog(onDismissRequest = { showImeiCamera = false }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+            CameraCaptureScreen(requireLiveness = false, useFrontCamera = false, onClose = { showImeiCamera = false }, onCaptured = { bitmap -> showImeiCamera = false; processImeiPhoto(bitmap) })
         }
     }
     var productName by remember { mutableStateOf("") }
@@ -1362,7 +1375,10 @@ fun SorovnomaPage(session: Session, back: () -> Unit, existingCustomer: JSONObje
                             Text("NEXUS MDM — QURILMA RO‘YXATI", color = Green, fontWeight = FontWeight.Bold)
                             Text("Qurilma ma’lumotlari faqat shartnoma tasdiqlangach MDM serveriga yuboriladi. Bu yashirin bloklash yoki masofadan boshqarish vakolatini bermaydi.", color = SecondaryText, fontSize = 12.sp)
                             OutlinedTextField(deviceImei, { deviceImei = it.filter(Char::isDigit).take(15) }, label = { Text("Qurilma IMEI (15 raqam)") }, modifier = Modifier.fillMaxWidth(), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), readOnly = false)
-                            OutlinedButton(onClick = { imeiCameraLauncher.launch(null) }, enabled = !imeiScanBusy, modifier = Modifier.fillMaxWidth()) {
+                            OutlinedButton(onClick = {
+                                if (ContextCompat.checkSelfPermission(imeiContext, android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) showImeiCamera = true
+                                else imeiCameraPermission.launch(android.Manifest.permission.CAMERA)
+                            }, enabled = !imeiScanBusy, modifier = Modifier.fillMaxWidth()) {
                                 Text(if (imeiScanBusy) "IMEI aniqlanmoqda…" else "📷 IMEI NI RASMDAN ANIQLASH")
                             }
                             if (imeiScanMessage.isNotBlank()) Text(imeiScanMessage, color = if (deviceImei.length == 15) Green else SecondaryText, fontSize = 12.sp)
@@ -2849,7 +2865,8 @@ fun CustomerForm(sessionToken: String, close: () -> Unit, save: (String, String,
 fun CameraCaptureScreen(
     onClose: () -> Unit,
     onCaptured: (Bitmap) -> Unit,
-    requireLiveness: Boolean = false
+    requireLiveness: Boolean = false,
+    useFrontCamera: Boolean = true
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
@@ -2858,9 +2875,9 @@ fun CameraCaptureScreen(
     var captureStarted by remember { mutableStateOf(false) }
     var captureError by remember { mutableStateOf("") }
     val analysisExecutor = remember { java.util.concurrent.Executors.newSingleThreadExecutor() }
-    val controller = remember(requireLiveness) {
+    val controller = remember(requireLiveness, useFrontCamera) {
         androidx.camera.view.LifecycleCameraController(context).apply {
-            cameraSelector = androidx.camera.core.CameraSelector.DEFAULT_FRONT_CAMERA
+            cameraSelector = if (useFrontCamera) androidx.camera.core.CameraSelector.DEFAULT_FRONT_CAMERA else androidx.camera.core.CameraSelector.DEFAULT_BACK_CAMERA
             setEnabledUseCases(
                 androidx.camera.view.CameraController.IMAGE_CAPTURE or
                     (if (requireLiveness) androidx.camera.view.CameraController.IMAGE_ANALYSIS else 0)
@@ -2870,7 +2887,7 @@ fun CameraCaptureScreen(
             }
         }
     }
-    val livenessAnalyzer = remember(requireLiveness) {
+    val livenessAnalyzer = remember(requireLiveness, useFrontCamera) {
         if (requireLiveness) FaceLivenessAnalyzer(
             onProgress = { livenessMessage = it },
             onPassed = {
@@ -2944,7 +2961,7 @@ fun CameraCaptureScreen(
                 Text("‹", color = Color.White, fontSize = 34.sp, modifier = Modifier.clickable { onClose() })
                 Spacer(Modifier.width(18.dp))
                 Text(
-                    if (requireLiveness) "Yuz orqali kirish" else "Rasmni tanlang",
+                    if (requireLiveness) "Yuz orqali kirish" else if (useFrontCamera) "Rasmni tanlang" else "IMEI ni suratga oling",
                     color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold
                 )
             }
@@ -2956,7 +2973,7 @@ fun CameraCaptureScreen(
                 Spacer(Modifier.size(278.dp).border(1.dp, Color(0xFF8EB5FF), androidx.compose.foundation.shape.CircleShape))
             }
             Text(
-                if (requireLiveness) livenessMessage else "Yuzingizni doira ichiga joylashtiring",
+                if (requireLiveness) livenessMessage else if (useFrontCamera) "Yuzingizni doira ichiga joylashtiring" else "Telefon qutisidagi IMEI yozuvini ramkaga yaqin va tiniq joylashtiring",
                 color = Color.White, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 22.dp, vertical = 24.dp)
             )
             if (captureError.isNotBlank()) {
