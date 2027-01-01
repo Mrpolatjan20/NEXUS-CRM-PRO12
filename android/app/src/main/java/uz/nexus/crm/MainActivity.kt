@@ -1095,7 +1095,7 @@ fun SorovnomaPage(session: Session, back: () -> Unit, existingCustomer: JSONObje
             val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
             recognizer.process(InputImage.fromBitmap(bitmap, 0))
                 .addOnSuccessListener { result ->
-                    val candidates = Regex("(?<!\\d)\\d{15}(?!\\d)").findAll(result.text.replace(" ", "").replace("-", "")).map { it.value }.toList()
+                    val candidates = Regex("(?<!\\d)(?:\\d[\\s-]*){15}(?!\\d)").findAll(result.text).map { it.value.filter(Char::isDigit) }.filter { it.length == 15 }.toList()
                     if (candidates.isNotEmpty()) {
                         deviceImei = candidates.first()
                         imeiScanMessage = if (candidates.size > 1) "Birinchi IMEI topildi. Ikkinchi SIM IMEI bo‘lsa, tekshirib oling." else "IMEI aniqlandi. Raqamni tekshirib tasdiqlang."
@@ -1453,99 +1453,10 @@ fun ApiPage(session: Session, page: String, back: () -> Unit, selectedContractCo
     var showContractDatePicker by remember { mutableStateOf(false) }
     var dialog by remember(page) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
 
-    LaunchedEffect(page, refresh, selectedContractDate) {
-        loading = true
-        error = ""
-        try {
-            raw = when (page) {
-                "customers", "search", "workflow" -> api("GET", "/customers", session.token)
-                "applications" -> api("GET", "/finance-applications", session.token)
-                "employees" -> api("GET", "/users", session.token)
-                "suppliers" -> api("GET", "/suppliers", session.token)
-                "audit" -> api("GET", "/audit", session.token)
-                "reports" -> api("GET", "/reports/summary", session.token)
-                "contracts" -> api("GET", "/contracts?contract_date=" + selectedContractDate, session.token)
-                "stock" -> api("GET", "/stock-outs", session.token)
-                "invoices" -> api("GET", "/invoices", session.token)
-                else -> "[]"
-            }
-        } catch (e: Exception) { error = e.message ?: "Ma’lumot yuklanmadi" }
-        finally { loading = false }
-    }
-
-    Column(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
-        if (page !in listOf("contracts", "stock", "invoices")) {
-            Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("‹ Orqaga", color = Green, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { back() }.padding(8.dp))
-                Text(title, Modifier.weight(1f), color = Green, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                Text("↻", color = Green, fontSize = 24.sp, modifier = Modifier.clickable { refresh++ }.padding(8.dp))
-            }
-        } else {
-            Spacer(Modifier.height(8.dp))
-        }
-
-        if (page == "employees" && session.role != "admin") {
-            MessageCard("Xodimlar bo‘limi faqat administrator uchun.")
-        } else if (page == "audit" && session.role != "admin") {
-            MessageCard("Faoliyat tarixi faqat administrator uchun.")
-        } else if (loading) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Green) }
-        } else if (error.isNotBlank()) {
-            Column {
-                MessageCard(error)
-                Button(onClick = { refresh++ }, colors = ButtonDefaults.buttonColors(containerColor = Green)) { Text("Qayta urinish") }
-            }
-        } else {
-            when (page) {
-                "customers" -> {
-                    ActionButton("＋ Yangi mijoz") { onStartWorkflow() }
-                    CustomerSearchRows(session, onUseCustomerForContract)
-                }
-                "workflow" -> {
-                    ActionButton("＋ Yangi mijoz") { onStartWorkflow() }
-                    CustomerSearchRows(session, onUseCustomerForContract)
-                }
-                "search" -> CustomerSearchRows(session, onUseCustomerForContract)
-                "contracts" -> {
-                    Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Shartnomalar sanasi", color = SecondaryText, fontSize = 12.sp)
-                            Text(selectedContractDate, color = Green, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                        }
-                        OutlinedButton(onClick = { showContractDatePicker = true }) { Text("▦ Kalendar") }
-                        Text("↻", color = Green, fontSize = 23.sp, modifier = Modifier.clickable { refresh++ }.padding(start = 12.dp, end = 4.dp))
-                    }
-                    ActionButton("＋ Yangi mijoz va shartnoma") { onStartWorkflow() }
-                    ContractRows(raw, session, { refresh++ }, onOpenStock, onOpenFinanceApplications)
-                }
-                "stock" -> StockRows(raw, session, { refresh++ })
-                "invoices" -> InvoiceRows(raw, session) { refresh++ }
-                "applications" -> {
-                    ActionButton("＋ Yangi ariza") { dialog = true }
-                    FinanceApplicationRows(raw, session) { refresh++ }
-                }
-                "employees" -> {
-                    ActionButton("＋ Xodim qo‘shish") { dialog = true }
-                    EmployeeRows(raw, session) { refresh++ }
-                }
-                "suppliers" -> SupplierManagementPage(raw, session, { refresh++ })
-                "audit" -> AuditRows(raw)
-                "reports" -> ReportRows(raw)
-            }
-        }
-    }
-
-    if (showContractDatePicker) {
-        val initial = try { java.time.LocalDate.parse(selectedContractDate) } catch (_: Exception) { java.time.LocalDate.now(java.time.ZoneId.of("Asia/Tashkent")) }
-        android.app.DatePickerDialog(
-            LocalContext.current,
-            { _, year, month, day -> selectedContractDate = "%04d-%02d-%02d".format(year, month + 1, day); refresh++ },
-            initial.year, initial.monthValue - 1, initial.dayOfMonth
-        ).apply { setOnDismissListener { showContractDatePicker = false } }.show()
-        showContractDatePicker = false
-    }
-    if (dialog) {
+    LaunchedEffect(showContractDatePicker) {
+        if (dialog) {
         when (page) {
             "customers", "workflow" -> CustomerForm(
                 sessionToken = session.token,
