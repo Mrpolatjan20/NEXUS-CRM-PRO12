@@ -84,7 +84,7 @@ with engine.begin() as connection:
     if "device_model" not in contracts_columns:
         connection.execute(text("ALTER TABLE contracts ADD COLUMN device_model VARCHAR(80)"))
     if "device_consent" not in contracts_columns:
-        connection.execute(text("ALTER TABLE contracts ADD COLUMN device_consent BOOLEAN NOT NULL DEFAULT 0"))
+        connection.execute(text("ALTER TABLE contracts ADD COLUMN device_consent BOOLEAN NOT NULL DEFAULT FALSE"))
     if "mdm_sync_status" not in contracts_columns:
         connection.execute(text("ALTER TABLE contracts ADD COLUMN mdm_sync_status VARCHAR(20) NOT NULL DEFAULT 'not_sent'"))
     if "mdm_sync_error" not in contracts_columns:
