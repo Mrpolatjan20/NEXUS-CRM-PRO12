@@ -729,12 +729,16 @@ def create_contract(data: schemas.ContractCreate, db: Session = Depends(get_db),
     return {"id": contract.id, "contract_code": contract.contract_code, "customer_id": customer.id, "customer_name": customer.full_name, "status": contract.status, "amount": contract.amount, "supplier": contract.supplier, "finance_application_id": contract.finance_application_id, "created_at": contract.created_at}
 
 @app.get("/contracts")
-def list_contracts(db: Session = Depends(get_db), user=Depends(require_roles("operator", "manager", "admin"))):
-    rows = db.execute(
-        select(models.Contract, models.Customer)
-        .join(models.Customer, models.Contract.customer_id == models.Customer.id)
-        .order_by(models.Contract.id.desc())
-    ).all()
+def list_contracts(contract_date: date | None = None, db: Session = Depends(get_db), user=Depends(require_roles("operator", "manager", "admin"))):
+    query = select(models.Contract, models.Customer).join(models.Customer, models.Contract.customer_id == models.Customer.id)
+    if contract_date is not None:
+        tashkent = ZoneInfo("Asia/Tashkent")
+        start_local = datetime.combine(contract_date, datetime.min.time(), tzinfo=tashkent)
+        end_local = datetime.combine(date.fromordinal(contract_date.toordinal() + 1), datetime.min.time(), tzinfo=tashkent)
+        start_utc = start_local.astimezone(timezone.utc).replace(tzinfo=None)
+        end_utc = end_local.astimezone(timezone.utc).replace(tzinfo=None)
+        query = query.where(models.Contract.created_at >= start_utc, models.Contract.created_at < end_utc)
+    rows = db.execute(query.order_by(models.Contract.id.desc())).all()
     result = []
     for contract, customer in rows:
         finance = db.get(models.FinanceApplication, contract.finance_application_id) if contract.finance_application_id else None
